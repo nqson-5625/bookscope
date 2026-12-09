@@ -1,0 +1,17 @@
+{
+  "rules_version": "trend_v3_2026_12_09",
+  "minimum_history_months": 6,
+  "maximum_history_months": 12,
+  "robust_z_threshold": "3",
+  "trend_growth_threshold": "0.10",
+  "overview": {
+    "min_absolute_change": 5000,
+    "min_activity": 1000,
+    "anomaly_min_absolute_delta": 10000
+  },
+  "book": {
+    "min_absolute_change": 15,
+    "min_activity": 30,
+    "anomaly_min_absolute_delta": 20
+  }
+}
