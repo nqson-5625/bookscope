@@ -14,6 +14,7 @@ from psycopg.errors import UniqueViolation
 from modules.bronze_loading import connect_database
 from modules.data_quality.checks import evaluate, selection_sha256
 from modules.data_quality.__main__ import _run
+from modules.data_quality.dbt_contract import REQUIRED_MODELS, REQUIRED_TESTS
 from modules.data_quality.dbt_evidence import assess_build
 
 
@@ -26,6 +27,32 @@ def has_block(results, code, snapshot_id=None):
                for r in results)
 
 
+def silver_build_fixture():
+    """A complete Silver invocation, independent of mutable local dbt artifacts."""
+    invocation = "silver-fixture-invocation"
+    nodes = {}
+    records = []
+    for name in sorted(REQUIRED_MODELS):
+        uid = f"model.dbt_bookscope.{name}"
+        nodes[uid] = {"name": name, "unique_id": uid,
+                      "package_name": "dbt_bookscope", "resource_type": "model",
+                      "original_file_path": f"models/silver/{name}.sql"}
+        records.append({"unique_id": uid, "status": "success"})
+    for name in sorted(REQUIRED_TESTS):
+        uid = f"test.dbt_bookscope.{name}.fixture"
+        nodes[uid] = {"name": name, "unique_id": uid,
+                      "package_name": "dbt_bookscope", "resource_type": "test",
+                      "original_file_path": ("models/sources.yml" if name.startswith("source_")
+                                             else f"tests/silver_{name}.sql")}
+        records.append({"unique_id": uid, "status": "pass"})
+    manifest = {"metadata": {"invocation_id": invocation,
+                             "project_name": "dbt_bookscope"}, "nodes": nodes}
+    artifact = {"metadata": {"invocation_id": invocation},
+                "args": {"which": "build", "select": [], "exclude": []},
+                "results": records}
+    return manifest, artifact, invocation
+
+
 class DataQualityUnitTests(unittest.TestCase):
     def test_selection_digest_is_stable_and_sensitive_to_status(self):
         row = {"stream": "book_details", "scope_id": "SELECTED_DETAIL",
@@ -36,13 +63,10 @@ class DataQualityUnitTests(unittest.TestCase):
         self.assertNotEqual(original, selection_sha256([{**row, "selection_status": "SNAPSHOT_NOT_READY"}]))
 
     def test_dbt_build_requires_every_model_and_test_once(self):
-        manifest = json.loads((ROOT / "dbt_bookscope/target/manifest.json")
-                              .read_text(encoding="utf-8"))
-        artifact = json.loads((ROOT / "dbt_bookscope/target/run_results.json")
-                              .read_text(encoding="utf-8"))
-        invocation = artifact["metadata"]["invocation_id"]
+        manifest, artifact, invocation = silver_build_fixture()
         valid, details, tests = assess_build(manifest, artifact, invocation, 72)
         self.assertTrue(valid, details)
+        self.assertEqual(details["expected_model_count"], 13)
         self.assertEqual(len(tests), 36)
         for resource_type in ("model.", "test."):
             partial = deepcopy(artifact)
@@ -64,6 +88,12 @@ class DataQualityUnitTests(unittest.TestCase):
         self.assertFalse(valid)
         self.assertIn("silver_grain_unique", details["missing_tests"])
         self.assertIn("pipeline_gate", details["missing_models"])
+        gold_selection = deepcopy(artifact)
+        gold_selection["args"]["select"] = ["path:models/gold"]
+        valid, _, _ = assess_build(manifest, gold_selection, invocation, 72)
+        self.assertFalse(valid)
+        valid, _, _ = assess_build(manifest, artifact, "other-invocation", 72)
+        self.assertFalse(valid)
 
 
 @unittest.skipUnless(os.environ.get("BOOKSCOPE_TEST_DB") == "1",
