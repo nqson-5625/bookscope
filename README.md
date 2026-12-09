@@ -113,3 +113,9 @@ replay, validate, status và quy trình khôi phục.
 Phân tích xu hướng và bất thường từ Gold đã công bố bằng
 `python -m modules.trend_analytics`; xem [hướng dẫn Trend Analytics](docs/trend_analytics.md)
 về grain, ngưỡng, trạng thái thiếu dữ liệu và replay.
+
+## Incident awareness
+
+Gắn cờ sự cố và so sánh độ nhạy KPI, thứ hạng từ Gold/Trend đã công bố:
+`python -m modules.incident_awareness run`. Xem [hướng dẫn Incident Awareness](docs/incident_awareness.md)
+về policy, ba chế độ `RAW`/`FLAGGED`/`EXCLUDED`, bảng kết quả và replay.
