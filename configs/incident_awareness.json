@@ -1,0 +1,21 @@
+{
+  "policy_version": "incident_v4_2026_12_10",
+  "trend_rules_version": "trend_v3_2026_12_09",
+  "default_mode": "FLAGGED",
+  "rank_top_n": 20,
+  "incidents": [
+    {
+      "incident_id": "spl_ransomware_2024",
+      "event_date": "2024-05-25",
+      "start_month": "2024-05",
+      "end_month": "2024-07",
+      "context_formats": ["EBOOK", "PRINT_BOOK"],
+      "excluded_formats": ["EBOOK", "PRINT_BOOK"],
+      "evidence_note": "SPL reports a ransomware incident on 2024-05-25; recorded checkouts fell in May-July 2024. Format and book-level attribution is unverified. Exclusion is a sensitivity scenario.",
+      "source_urls": [
+        "https://www.spl.org/Seattle-Public-Library/documents/about-us/levy/reports/Q2-Q3%202024%20Levy%20Report.pdf",
+        "https://doi.org/10.5334/johd.332"
+      ]
+    }
+  ]
+}
