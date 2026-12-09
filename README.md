@@ -107,3 +107,9 @@ kết quả thực tế.
 Điều phối pipeline thống nhất qua `python -m modules.pipeline_runner`; xem
 [hướng dẫn Pipeline Runner](docs/pipeline_runner.md) để biết lệnh refresh,
 replay, validate, status và quy trình khôi phục.
+
+## Trend analytics
+
+Phân tích xu hướng và bất thường từ Gold đã công bố bằng
+`python -m modules.trend_analytics`; xem [hướng dẫn Trend Analytics](docs/trend_analytics.md)
+về grain, ngưỡng, trạng thái thiếu dữ liệu và replay.
