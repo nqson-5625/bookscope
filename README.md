@@ -101,3 +101,9 @@ triển khai theo [hướng dẫn chạy](docs/gold_analytics_marts.md); xem
 [nghiệm thu G3](docs/gold_g3_acceptance_2026-11-04.md) và
 [kiểm chứng integrity/concurrency](docs/gold_integrity_2026-11-06.md) để biết
 kết quả thực tế.
+
+## Pipeline runner
+
+Điều phối pipeline thống nhất qua `python -m modules.pipeline_runner`; xem
+[hướng dẫn Pipeline Runner](docs/pipeline_runner.md) để biết lệnh refresh,
+replay, validate, status và quy trình khôi phục.
