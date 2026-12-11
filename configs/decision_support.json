@@ -1,0 +1,13 @@
+{
+  "score_version": "decision_v1_2026_12_10",
+  "trend_rules_version": "trend_v3_2026_12_09",
+  "incident_policy_version": "incident_v4_2026_12_10",
+  "earliest_evaluation_month": "2023-12",
+  "default_mode": "FLAGGED",
+  "weights": {"volume": "0.40", "growth": "0.35", "stability": "0.25"},
+  "minimum_comparable_books": 20,
+  "high_volume_threshold": "0.75",
+  "positive_growth_threshold": "0.65",
+  "stable_activity_threshold": "0.75",
+  "top_k": 20
+}
