@@ -134,3 +134,10 @@ Xem [biên bản nghiệm thu ngày 11/12/2026](docs/decision_acceptance_2026-12
 `python -m modules.analytics_evaluation run` tạo báo cáo backtest của Decision
 Support, so sánh baseline volume/growth và đo độ nhạy theo trọng số, ngưỡng
 trend và chính sách incident. Xem [hướng dẫn và kết quả](docs/analytics_evaluation.md).
+
+## Dashboard
+
+Chạy ứng dụng Streamlit tại máy phát triển với `python -m modules.dashboard`
+sau khi cài dependencies và đặt `PYTHONPATH=src`. Bốn trang gồm Tổng quan,
+Sách & Xếp hạng, Hỗ trợ quyết định và Độ tin cậy dữ liệu. Xem
+[hướng dẫn Dashboard](docs/dashboard.md) về bộ lọc, CSV, truy vết và kiểm thử.
