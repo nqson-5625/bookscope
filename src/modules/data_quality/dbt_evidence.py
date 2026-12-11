@@ -61,7 +61,8 @@ def assess_build(manifest: dict, artifact: dict, selected_invocation: str | None
         and manifest["metadata"]["project_name"] == "dbt_bookscope"
         and artifact["args"]["which"] == "build"
         and not artifact["args"].get("select")
-        and not artifact["args"].get("exclude")
+        # Silver must include source and standalone tests; only Gold may be excluded.
+        and (artifact["args"].get("exclude") or []) in ([], ["tag:gold"])
         and len(models) >= len(REQUIRED_MODELS)
         and len(tests) >= len(REQUIRED_TESTS)
         and not (missing_models or missing_tests or missing_results

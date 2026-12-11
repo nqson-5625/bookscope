@@ -95,6 +95,22 @@ class DataQualityUnitTests(unittest.TestCase):
         valid, _, _ = assess_build(manifest, artifact, "other-invocation", 72)
         self.assertFalse(valid)
 
+    def test_complete_silver_build_can_exclude_gold_but_cannot_skip_silver_evidence(self):
+        manifest, artifact, invocation = silver_build_fixture()
+        artifact["args"]["exclude"] = ["tag:gold"]
+        valid, details, _ = assess_build(manifest, artifact, invocation, 72)
+        self.assertTrue(valid, details)
+        for name in ("silver_safe_bigint_boundaries", "source_not_null_ops_data_snapshots_period"):
+            partial = deepcopy(artifact)
+            partial["results"] = [row for row in partial["results"]
+                                  if row["unique_id"] != f"test.dbt_bookscope.{name}.fixture"]
+            valid, details, _ = assess_build(manifest, partial, invocation, 72)
+            self.assertFalse(valid)
+            self.assertTrue(details["missing_results"])
+        artifact["args"]["exclude"] = ["silver_safe_bigint_boundaries"]
+        valid, _, _ = assess_build(manifest, artifact, invocation, 72)
+        self.assertFalse(valid)
+
 
 @unittest.skipUnless(os.environ.get("BOOKSCOPE_TEST_DB") == "1",
                      "set BOOKSCOPE_TEST_DB=1 to run PostgreSQL integration tests")

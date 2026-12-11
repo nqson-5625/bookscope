@@ -115,7 +115,8 @@ def main(argv: list[str] | None = None) -> int:
         with connect_database() as conn:
             _check_registry(conn, audit, config)
         result = subprocess.run(
-            [sys.executable, str(ROOT / "scripts/run_dbt.py"), "build"],
+            [sys.executable, str(ROOT / "scripts/run_dbt.py"), "build",
+             "--exclude", "tag:gold"],
             cwd=ROOT, check=False,
         )
         if result.returncode:
