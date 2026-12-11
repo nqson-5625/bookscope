@@ -1,0 +1,73 @@
+version: 2
+
+unit_tests:
+  - name: analytics_evaluation_dq_fixture
+    model: int_validated_rows
+    overrides:
+      vars:
+        silver_contract_version: evaluation-fixture-contract
+    given:
+      - input: source('bronze', 'checkout_records')
+        format: sql
+        rows: |
+          select 'evaluation-fixture'::text as snapshot_id,
+                 n::bigint as source_row_number, 'fixture.jsonl'::text as raw_path,
+                 jsonb_build_object(
+                   ':id', source_id, 'materialtype', material, 'usageclass', 'Digital',
+                   'checkouts', checkouts, 'checkoutyear', '2024', 'checkoutmonth', checkoutmonth,
+                   'title', 'Fixture title', 'checkouttype', 'OverDrive'
+                 ) as source_payload
+          from (values
+            (1, 'clean-zero', 'EBOOK', '0', '1'),
+            (2, 'clean', 'EBOOK', '12', '1'),
+            (3, 'negative', 'EBOOK', '-5', '1'),
+            (4, 'bad-month', 'EBOOK', '12', '13'),
+            (5, 'overflow', 'EBOOK', '9223372036854775808', '1'),
+            (6, 'material', 'OTHER', '12', '1'),
+            (7, 'duplicate', 'EBOOK', '12', '1'),
+            (8, 'duplicate', 'EBOOK', '17', '1')
+          ) as fixture(n, source_id, material, checkouts, checkoutmonth)
+      - input: ref('int_snapshot_selection')
+        rows:
+          - {snapshot_id: evaluation-fixture, stream: book_details, scope_id: SELECTED_DETAIL, month_start: '2024-01-01', mapping_version: test-mapping, selection_status: READY}
+      - input: ref('format_map')
+        rows:
+          - {materialtype_raw: EBOOK, mapping_version: test-mapping, format_key: EBOOK}
+    expect:
+      format: sql
+      rows: |
+        select 'evaluation-fixture'::text as snapshot_id, n::bigint as source_row_number,
+               'book_details'::text as stream, 'SELECTED_DETAIL'::text as scope_id,
+               date '2024-01-01' as month_start, 'test-mapping'::text as mapping_version,
+               'fixture.jsonl'::text as raw_path,
+               jsonb_build_object(
+                 ':id', source_id, 'materialtype', material, 'usageclass', 'Digital',
+                 'checkouts', checkouts_raw, 'checkoutyear', '2024', 'checkoutmonth', checkoutmonth,
+                 'title', 'Fixture title', 'checkouttype', 'OverDrive'
+               ) as source_payload,
+               material as materialtype_raw, 'Digital'::text as usageclass_raw,
+               checkouts_raw, null::text as source_row_count_raw,
+               '2024'::text as checkoutyear_raw, checkoutmonth as checkoutmonth_raw,
+               source_id, 'Fixture title'::text as title_raw, null::text as creator_raw,
+               'OverDrive'::text as checkouttype_raw, null::text as isbn_raw,
+               null::text as subjects_raw, null::text as publisher_raw,
+               null::text as publication_year_raw,
+               case when material = 'EBOOK' then 'EBOOK' end as format_key,
+               checkouts::bigint as checkouts, null::bigint as source_row_count,
+               2024::bigint as checkoutyear, checkoutmonth::bigint as checkoutmonth,
+               case when material = 'EBOOK' then 7 else 1 end::bigint as overview_group_count,
+               case when source_id = 'duplicate' then 2 else 1 end::bigint as source_id_count,
+               'evaluation-fixture-contract'::text as contract_version,
+               block_reasons,
+               array['MISSING_CREATOR', 'MISSING_ISBN', 'MISSING_SUBJECTS',
+                     'MISSING_PUBLISHER', 'MISSING_PUBLICATION_YEAR'] as warning_codes
+        from (values
+          (1, 'clean-zero', 'EBOOK', '0', '1', 0, array[]::text[]),
+          (2, 'clean', 'EBOOK', '12', '1', 12, array[]::text[]),
+          (3, 'negative', 'EBOOK', '-5', '1', null, array['INVALID_CHECKOUTS']),
+          (4, 'bad-month', 'EBOOK', '12', '13', 12, array['DETAIL_PERIOD_MISMATCH']),
+          (5, 'overflow', 'EBOOK', '9223372036854775808', '1', null, array['BIGINT_OVERFLOW']),
+          (6, 'material', 'OTHER', '12', '1', 12, array['UNKNOWN_MATERIAL']),
+          (7, 'duplicate', 'EBOOK', '12', '1', 12, array['DUPLICATE_SOURCE_ID']),
+          (8, 'duplicate', 'EBOOK', '17', '1', 17, array['DUPLICATE_SOURCE_ID'])
+        ) as expected(n, source_id, material, checkouts_raw, checkoutmonth, checkouts, block_reasons)
