@@ -57,8 +57,9 @@ chúng vẫn có thể `NULL` ở các tháng sau khi checkouts đã trở lại
 `NOT_COMPARABLE` khi hai kịch bản không có cùng tập book đủ cửa sổ ba tháng
 hoặc không có book nào đủ dữ liệu. Khi đó `top_n_overlap` và
 `changed_rank_count` là `NULL`, không phải 0. Kết quả so sánh là độ nhạy của
-số liệu; không suy ra quan hệ nhân quả. Module chưa tạo decision score; scoring
-sau này phải nhận policy/version và trạng thái so sánh này.
+số liệu; không suy ra quan hệ nhân quả. Module này không tạo decision score;
+[decision_support](decision_support.md) đọc policy/version và cờ bối cảnh để
+quyết định khi nào có đủ bằng chứng chấm điểm.
 
 ## Chạy từ thư mục gốc
 

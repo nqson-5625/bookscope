@@ -119,3 +119,18 @@ về grain, ngưỡng, trạng thái thiếu dữ liệu và replay.
 Gắn cờ sự cố và so sánh độ nhạy KPI, thứ hạng từ Gold/Trend đã công bố:
 `python -m modules.incident_awareness run`. Xem [hướng dẫn Incident Awareness](docs/incident_awareness.md)
 về policy, ba chế độ `RAW`/`FLAGGED`/`EXCLUDED`, bảng kết quả và replay.
+
+## Decision support
+
+Chấm điểm ưu tiên xem xét cho cohort đã chọn, kèm thành phần điểm, cửa sổ bằng
+chứng và trạng thái độ tin cậy: `python -m modules.decision_support run`.
+Xem [hướng dẫn Decision Support](docs/decision_support.md) về công thức, mode sự
+cố, truy vấn top/explain/compare và replay.
+Xem [biên bản nghiệm thu ngày 11/12/2026](docs/decision_acceptance_2026-12-11.md)
+để đối chiếu điểm, giải thích và kết quả kiểm thử trên publication hiện hành.
+
+## Analytics evaluation
+
+`python -m modules.analytics_evaluation run` tạo báo cáo backtest của Decision
+Support, so sánh baseline volume/growth và đo độ nhạy theo trọng số, ngưỡng
+trend và chính sách incident. Xem [hướng dẫn và kết quả](docs/analytics_evaluation.md).
