@@ -62,6 +62,13 @@ publication invariants. The publish step validates the resulting current
 publication and pinned Raw manifests. The runner exposes no success exit code
 when a required step fails.
 
+Silver invokes `dbt build --exclude tag:gold`: this keeps all Silver models,
+source tests and standalone Silver tests in the same invocation. Gold runs
+later with its pinned build ID and isolated staging schema. DQ accepts this
+Gold-only exclusion and still requires every Silver model and test exactly
+once, with matching invocation IDs and successful results. Other exclusions
+and partial selections remain blocked.
+
 `--only-step` is intended for a step in an existing run whose dependencies
 already succeeded. For a failed run, use `--run-id` and either omit step
 selection to continue unfinished steps or use `--from-step` at the failed
