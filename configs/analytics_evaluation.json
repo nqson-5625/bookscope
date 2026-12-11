@@ -1,0 +1,11 @@
+{
+  "evaluation_version": "evaluation_v1_2026_12_11",
+  "top_k": 20,
+  "continuation_ratio": "1.00",
+  "weight_scenarios": {
+    "VOLUME_HEAVY": {"volume": "0.60", "growth": "0.25", "stability": "0.15"},
+    "GROWTH_HEAVY": {"volume": "0.25", "growth": "0.60", "stability": "0.15"},
+    "STABILITY_HEAVY": {"volume": "0.25", "growth": "0.25", "stability": "0.50"}
+  },
+  "trend_thresholds": {"LOWER": "0.05", "HIGHER": "0.20"}
+}
