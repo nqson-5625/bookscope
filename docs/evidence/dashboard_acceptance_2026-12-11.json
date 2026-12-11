@@ -1,0 +1,245 @@
+{
+  "checked_at_utc": "2026-12-11T15:35:23.341915+00:00",
+  "publication": {
+    "data_version": "2489bf73328603093942bfdb96d64fc72c56e989d499931671359d303c2b56eb",
+    "current_gold": "2489bf73328603093942bfdb96d64fc72c56e989d499931671359d303c2b56eb",
+    "dq_run_id": "fe03c463-c963-40e2-90a7-b3ff3606c02c",
+    "published_at": "2026-12-11 15:26:57.347827+00:00",
+    "trend": "trend_v3_2026_12_09",
+    "incident": "incident_v4_2026_12_10",
+    "score": "decision_v1_2026_12_10",
+    "waiting_for_decision": false
+  },
+  "gold_output_sha256": "1c588aa7c76d2a09686d7c3d7a2c6c07bb1ab0ce6dcab06408f6f790a3bd3e3a",
+  "gold_matches_previous_output": true,
+  "gold_counts": {
+    "dim_month": 36,
+    "dim_format": 2,
+    "dim_book_record": 1000,
+    "monthly_overview": 72,
+    "book_monthly_stats": 31402,
+    "book_monthly_features": 36000,
+    "overview_source_lineage": 144,
+    "book_source_lineage": 34886
+  },
+  "cohort": [
+    {
+      "month": "2025-12-01",
+      "format": "EBOOK",
+      "active_book_records": 514,
+      "cohort_coverage": "0.06413504651259096402"
+    },
+    {
+      "month": "2025-12-01",
+      "format": "PRINT_BOOK",
+      "active_book_records": 342,
+      "cohort_coverage": "0.02239584829421959230"
+    },
+    {
+      "month": "2025-11-01",
+      "format": "EBOOK",
+      "active_book_records": 515,
+      "cohort_coverage": "0.06579592027187818364"
+    },
+    {
+      "month": "2025-11-01",
+      "format": "PRINT_BOOK",
+      "active_book_records": 329,
+      "cohort_coverage": "0.02240566037735849057"
+    },
+    {
+      "month": "2024-05-01",
+      "format": "EBOOK",
+      "active_book_records": 521,
+      "cohort_coverage": "0.11293602529798102651"
+    },
+    {
+      "month": "2024-05-01",
+      "format": "PRINT_BOOK",
+      "active_book_records": 347,
+      "cohort_coverage": "0.04213728232158437616"
+    }
+  ],
+  "pipeline": {
+    "run_id": "0eaed0ac-2efd-4bc9-b9fe-6d7839072bc5",
+    "operation": "REFRESH",
+    "status": "PUBLISHED",
+    "started_at": "2026-12-11 15:24:03.116062+00:00",
+    "finished_at": "2026-12-11 15:27:24.326413+00:00",
+    "config_sha256": "52c7a53db6dfcbd45b2d4ac43ab0fa93d304027c971474c80bb761b9322e9d01"
+  },
+  "steps": [
+    {
+      "name": "ingestion",
+      "status": "SUCCEEDED",
+      "started_at": "2026-12-11 15:24:03.145611+00:00",
+      "finished_at": "2026-12-11 15:24:04.841692+00:00",
+      "elapsed_seconds": 1.688
+    },
+    {
+      "name": "raw_snapshot",
+      "status": "SUCCEEDED",
+      "started_at": "2026-12-11 15:24:04.889661+00:00",
+      "finished_at": "2026-12-11 15:24:05.777722+00:00",
+      "elapsed_seconds": 0.88
+    },
+    {
+      "name": "bronze",
+      "status": "SUCCEEDED",
+      "started_at": "2026-12-11 15:24:05.881158+00:00",
+      "finished_at": "2026-12-11 15:24:09.583779+00:00",
+      "elapsed_seconds": 3.677
+    },
+    {
+      "name": "silver",
+      "status": "SUCCEEDED",
+      "started_at": "2026-12-11 15:24:09.593299+00:00",
+      "finished_at": "2026-12-11 15:24:35.275720+00:00",
+      "elapsed_seconds": 25.673
+    },
+    {
+      "name": "data_quality",
+      "status": "SUCCEEDED",
+      "started_at": "2026-12-11 15:24:35.314371+00:00",
+      "finished_at": "2026-12-11 15:24:40.817550+00:00",
+      "elapsed_seconds": 5.499
+    },
+    {
+      "name": "gold",
+      "status": "SUCCEEDED",
+      "started_at": "2026-12-11 15:24:40.840527+00:00",
+      "finished_at": "2026-12-11 15:27:18.870457+00:00",
+      "elapsed_seconds": 158.001
+    },
+    {
+      "name": "publish",
+      "status": "SUCCEEDED",
+      "started_at": "2026-12-11 15:27:18.906792+00:00",
+      "finished_at": "2026-12-11 15:27:24.312700+00:00",
+      "elapsed_seconds": 5.396
+    }
+  ],
+  "failed_real_run": {
+    "run_id": "254f771e-afcb-4729-b955-d2e27798acdc",
+    "status": "FAILED"
+  },
+  "dq_gate": {
+    "run_id": "fe03c463-c963-40e2-90a7-b3ff3606c02c",
+    "status": "PASS",
+    "expected": 72,
+    "matched": 72,
+    "blocks": 0,
+    "source_state_matches": true
+  },
+  "dq_counts": {
+    "results": 1412,
+    "warnings": 180,
+    "blocks": 0
+  },
+  "silver_dbt": {
+    "which": "build",
+    "exclude": [
+      "tag:gold"
+    ],
+    "result_count": 50,
+    "all_passed": true
+  },
+  "exports": [
+    {
+      "file": "bookscope-overview.csv",
+      "page": "overview",
+      "rows": 72,
+      "publication_version": "2489bf73328603093942bfdb96d64fc72c56e989d499931671359d303c2b56eb",
+      "sha256": "8caadbac4a69d97a3f88aa1901f9ff9ebc2fb362a87f8d5b6050c824c17a43ca"
+    },
+    {
+      "file": "bookscope-rankings.csv",
+      "page": "books",
+      "rows": 50,
+      "publication_version": "2489bf73328603093942bfdb96d64fc72c56e989d499931671359d303c2b56eb",
+      "sha256": "18097832350a38994783afc1b315a5b6a0f6d80a73ce957d2153a40027e921a5"
+    },
+    {
+      "file": "bookscope-book-history.csv",
+      "page": "books",
+      "rows": 36,
+      "publication_version": "2489bf73328603093942bfdb96d64fc72c56e989d499931671359d303c2b56eb",
+      "sha256": "183f261025b44428ca4a69eeb14a837665de9f2e7972696d0cabcd4cb2000235"
+    },
+    {
+      "file": "bookscope-decision-support.csv",
+      "page": "decision",
+      "rows": 20,
+      "publication_version": "2489bf73328603093942bfdb96d64fc72c56e989d499931671359d303c2b56eb",
+      "sha256": "317ac59b626cd302d20b9746c429b97b5090b200a95b45d585e3d93f1a0e4f1e"
+    },
+    {
+      "file": "bookscope-lineage.csv",
+      "page": "reliability",
+      "rows": 72,
+      "publication_version": "2489bf73328603093942bfdb96d64fc72c56e989d499931671359d303c2b56eb",
+      "sha256": "7c30a4e586e833ec588afb8ce98c9108efa6a45ba6b45e30722cf8ee8ec5943a"
+    }
+  ],
+  "tests": {
+    "focused": {
+      "run": 35,
+      "passed": 35,
+      "skipped": 0
+    },
+    "repository": {
+      "run": 118,
+      "passed": 60,
+      "skipped": 58
+    }
+  },
+  "browser_checks": {
+    "viewport_widths": [
+      1440,
+      718
+    ],
+    "pages": [
+      "overview",
+      "books",
+      "decision",
+      "reliability"
+    ],
+    "cohort_months": [
+      "2025-12",
+      "2025-11",
+      "2024-05"
+    ],
+    "formats": [
+      "EBOOK",
+      "PRINT_BOOK"
+    ],
+    "incident_shading": "2024-05 through 2024-07 visible; absent in 2025-11 through 2025-12",
+    "pipeline_success_and_error_details": true
+  },
+  "query_performance": {
+    "overview": {
+      "samples": 40,
+      "warmup": 4,
+      "p95_ms": 114.6,
+      "max_ms": 118.1
+    },
+    "books": {
+      "samples": 40,
+      "warmup": 4,
+      "p95_ms": 205.6,
+      "max_ms": 311.9
+    },
+    "decision": {
+      "samples": 40,
+      "warmup": 4,
+      "p95_ms": 276.7,
+      "max_ms": 310.2
+    },
+    "reliability": {
+      "samples": 40,
+      "warmup": 4,
+      "p95_ms": 271.2,
+      "max_ms": 314.8
+    }
+  }
+}
