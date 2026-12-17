@@ -10,13 +10,36 @@ from streamlit.testing.v1 import AppTest
 
 from modules.bronze_loading import connect_database
 from modules.dashboard import data
-from modules.dashboard.presentation import totals
+from modules.dashboard.presentation import chart_values, monthly_totals, totals
 
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
 class DashboardTotalsTests(unittest.TestCase):
+    def test_chart_keeps_months_with_missing_or_partial_data_and_observed_zero(self):
+        start, end = date(2024, 11, 1), date(2025, 2, 1)
+        rows = [{"month_start": start, "format_key": "EBOOK", "checkouts": 0},
+                {"month_start": start, "format_key": "PRINT_BOOK", "checkouts": 0},
+                {"month_start": date(2025, 1, 1), "format_key": "EBOOK", "checkouts": 7},
+                {"month_start": end, "format_key": "PRINT_BOOK", "checkouts": 3},
+                {"month_start": end, "format_key": "EBOOK", "checkouts": 9}]
+        series = monthly_totals(rows, ("EBOOK", "PRINT_BOOK"), start, end)
+        points = chart_values(series, by_format=False, average=False)
+        self.assertEqual([p["count"] for p in points], [0, None, None, 12])
+        self.assertEqual([p["month"] for p in points],
+                         ["2024-11-01", "2024-12-01", "2025-01-01", "2025-02-01"])
+        self.assertTrue(all(p["value"] is None for p in chart_values(series, by_format=False, average=True)))
+
+    def test_three_month_mean_is_separate_per_format_and_requires_consecutive_months(self):
+        months = [date(2024, 11, 1), date(2024, 12, 1), date(2025, 1, 1), date(2025, 3, 1)]
+        rows = [{"month_start": month, "format_key": fmt, "checkouts": amount}
+                for fmt, counts in (("EBOOK", [0, 6, 3, 5]), ("PRINT_BOOK", [9, 9, 12, 7]))
+                for month, amount in zip(months, counts)]
+        points = chart_values(rows, by_format=True, average=True)
+        self.assertEqual([(p["month"], p["format"], p["value"]) for p in points if p["value"] is not None],
+                         [("2025-01-01", "Sách điện tử", 3), ("2025-01-01", "Sách in", 10)])
+
     def test_monthly_change_uses_totals_and_exact_calendar_months(self):
         def rows(month, ebook, paper):
             return [{"month_start": month, "format_key": fmt, "checkouts": count}
@@ -95,11 +118,33 @@ from modules.dashboard.pages import {page}
             self.assertFalse(app.exception or app.error)
             self.assertEqual([item.value for item in app.metric[:2]], before)
 
-    def test_four_pages_render_current_publication_and_decision_gates_incident(self):
+    def test_overview_modes_preserve_kpis_and_follow_the_period_and_format(self):
+        app = AppTest.from_string("""from modules.dashboard.data import publication
+from modules.dashboard.pages import overview_page
+overview_page(publication())""", default_timeout=30).run()
+        self.assertFalse(app.exception or app.error)
+        self.assertTrue(app.warning)
+        before = [item.value for item in app.metric]
+        app.get("button_group")[0].select("Theo định dạng").run()
+        app.checkbox[0].uncheck().run()
+        self.assertFalse(app.exception or app.error)
+        self.assertEqual([item.value for item in app.metric], before)
+        app.select_slider[0].set_range(date(2025, 11, 1), date(2025, 12, 1))
+        app.selectbox[0].select("EBOOK").run()
+        self.assertFalse(app.exception or app.error or app.warning)
+        self.assertEqual(app.metric[0].value, "522.801")
+        self.assertEqual(len(app.dataframe[0].value), 2)
+
+    def test_landing_and_reports_render_current_publication_and_decision_gates_incident(self):
         entry = ROOT / "src/modules/dashboard/app.py"
         home = AppTest.from_file(entry, default_timeout=30).run()
         self.assertFalse(home.exception or home.error)
         self.assertEqual(home.metric[0].label, "Tổng lượt mượn")
+        markup = "".join(item.proto.body for item in home.get("html"))
+        for path in ("overview", "books", "decision", "reliability"):
+            self.assertIn(f'href="./{path}"', markup)
+            self.assertIn(f'src="./app/static/{path}.png"', markup)
+            self.assertTrue((entry.parent / "static" / f"{path}.png").is_file())
         for page in ("explorer_page", "reliability_page", "decision_page"):
             script = f"""from modules.dashboard.data import publication
 from modules.dashboard.pages import {page}
