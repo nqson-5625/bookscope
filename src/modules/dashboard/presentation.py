@@ -1,9 +1,7 @@
 """Shared formatting and charts for the Streamlit pages."""
 
-from base64 import b64encode
 from datetime import date
 from html import escape
-from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import altair as alt
@@ -14,8 +12,9 @@ from modules.gold_analytics_marts.kpi_reference import rate
 
 
 FORMATS = {"EBOOK": "Sách điện tử", "PRINT_BOOK": "Sách in"}
-FONT_FAMILY = "Arial"
-COLORS = {"EBOOK": "#17786b", "PRINT_BOOK": "#b57833"}
+FONT_FAMILY = "Inter"
+BLUE = "#3f88cc"
+COLORS = {"EBOOK": "#ed8b00", "PRINT_BOOK": "#71529e"}
 MODES = ("FLAGGED", "RAW", "EXCLUDED")
 STATUS = {
     "READY": "Đủ bằng chứng", "CONTEXT": "Có bối cảnh sự cố",
@@ -72,33 +71,29 @@ def shift(month: date, offset: int) -> date:
     return date(year, index + 1, 1)
 
 
-def totals(rows, formats, start, end):
+def monthly_totals(rows, formats, start, end):
+    """Keep missing calendar months and partial totals distinct from observed zeros."""
     lookup = {(row["month_start"], row["format_key"]): row["checkouts"] for row in rows}
-
-    def complete(month):
+    series = []
+    month = start
+    while month <= end:
         values = [lookup.get((month, fmt)) for fmt in formats]
-        return None if None in values else sum(values)
+        series.append({"month_start": month, "checkouts": None if None in values else sum(values)})
+        month = shift(month, 1)
+    return series
 
-    count = (end.year - start.year) * 12 + end.month - start.month + 1
-    months = [complete(shift(start, i)) for i in range(count)]
-    latest = complete(end)
+
+def totals(rows, formats, start, end):
+    series = monthly_totals(rows, formats, min(start, shift(end, -12)), end)
+    months = [r["checkouts"] for r in series if r["month_start"] >= start]
+    latest = months[-1]
     return (None if None in months else sum(months), latest,
-            rate(latest, complete(shift(end, -1))), rate(latest, complete(shift(end, -12))))
+            rate(latest, series[-2]["checkouts"]), rate(latest, series[-13]["checkouts"]))
 
 
-def hero() -> None:
-    image = Path(__file__).with_name("library-shelves.webp")
-    background = ""
-    if image.is_file():
-        encoded = b64encode(image.read_bytes()).decode("ascii")
-        background = (
-            "background-image:linear-gradient(90deg,#113a35 38%,#113a35cf 58%,#113a3522),"
-            f"url('data:image/webp;base64,{encoded}');"
-        )
-    st.html(f"""<section class="bookscope-hero" style="{background}">
-        <p>Seattle Public Library</p><h1>Tổng quan lượt mượn</h1>
-        <div>Lượt mượn sách điện tử và sách in theo tháng</div>
-    </section>""")
+def page_heading(title: str, description: str, *, overview: bool = False) -> None:
+    style = "bs-overview" if overview else "bs-heading"
+    st.html(f'<div class="{style}"><h1>{escape(title)}</h1><p>{escape(description)}</p></div>')
 
 
 def context(pin, scope: str, period: str, formats: str, version: str | None = None) -> None:
@@ -119,8 +114,8 @@ def cohort_metrics(summary: dict | None) -> None:
                    help="Số bản ghi cohort có quan sát trong tháng và định dạng đang chọn, kể cả 0 lượt mượn.")
     coverage.metric("Độ phủ lượt mượn của cohort", percent(values.get("cohort_coverage"), precision=2),
                     help="Lượt mượn của cohort chia tổng lượt mượn cùng tháng và định dạng trong phạm vi tổng quan.")
-    st.caption("Quy mô và độ phủ theo tháng, định dạng và publication ở trên. "
-               "Tìm kiếm, Top-K và chế độ sự cố không thay đổi phạm vi cohort; tập so sánh chấm điểm phụ thuộc cửa sổ bằng chứng.")
+    st.caption("Quy mô và độ phủ tính cho toàn cohort trong tháng và định dạng đã chọn, "
+               "không đổi theo tìm kiếm, Top-K hay chế độ sự cố.")
     if summary is None:
         st.info("Chưa có chỉ số quy mô và độ phủ cohort cho phạm vi đã chọn.")
 
@@ -138,32 +133,79 @@ def incident_note(rows) -> None:
                    icon=":material/info:")
 
 
-def checkout_chart(rows, incidents, *, by_format: bool = False) -> None:
-    chart_rows = [{"month": row["month_start"], "checkouts": row["checkouts"],
-                   "format": FORMATS[row["format_key"]] if by_format else "Bản ghi"} for row in rows]
-    axis = alt.X("month:T", title=None, axis=alt.Axis(format="%m/%y", tickCount=8))
-    line = alt.Chart(pd.DataFrame(chart_rows)).encode(
-        x=axis, y=alt.Y("checkouts:Q", title="Lượt mượn", axis=alt.Axis(format="~s")),
-        color=alt.Color("format:N", title=None, scale=alt.Scale(domain=list(FORMATS.values()),
-                        range=list(COLORS.values())), legend=alt.Legend(orient="top"))
-        if by_format else alt.value(COLORS["EBOOK"]),
-        tooltip=[alt.Tooltip("month:T", title="Tháng", format="%m/%Y"),
-                 alt.Tooltip("format:N", title="Chuỗi"),
-                 alt.Tooltip("checkouts:Q", title="Lượt mượn", format=",.0f")],
-    )
+def chart_values(rows, *, by_format: bool, average: bool):
+    """Trailing means require all three observations, even across a year boundary."""
+    series = {(r["month_start"], r.get("format_key")): r["checkouts"] for r in rows}
+    values = []
+    for (month, fmt), count in sorted(series.items()):
+        window = [series.get((shift(month, -i), fmt)) for i in range(3)]
+        mean = sum(window) / 3 if None not in window else None
+        values.append({"month": month.isoformat(), "label": month_label(month),
+                       "count": count, "value": mean if average else count,
+                       "format": FORMATS[fmt] if by_format else "Tổng"})
+    return values
+
+
+def checkout_chart(rows, incidents, *, by_format: bool = False, average: bool = True) -> None:
+    values = chart_values(rows, by_format=by_format, average=average)
+    if not any(r["count"] is not None for r in values):
+        st.info("Không có quan sát trong khoảng thời gian này.")
+        return
+    has_line = any(r["value"] is not None for r in values)
+    months = sorted({r["month_start"] for r in rows})
+    # Ordinal months give each bar and its incident shading exactly the same width.
+    ticks = [m.isoformat() for m in months[::max(1, (len(months) + 6) // 7)]]
+    x = alt.X("month:O", title=None, axis=alt.Axis(
+        values=ticks, labelExpr="substring(datum.value, 5, 7) + '/' + substring(datum.value, 2, 4)",
+        labelAngle=0, labelOverlap=True, grid=False, tickSize=0, labelPadding=10))
+    scale_axis = alt.Axis(format="~s", tickCount=5, domain=False, ticks=False)
+    y = alt.Y("value:Q", title=None, axis=scale_axis)
+    counts = alt.Y("count:Q", title=None, axis=scale_axis)
+    label = "Trung bình 3 tháng" if average else "Lượt mượn"
+    tooltip = [alt.Tooltip("label:N", title="Tháng"),
+               alt.Tooltip("count:Q", title="Lượt mượn", format=",.0f")]
+    if average and has_line:
+        tooltip.append(alt.Tooltip("value:Q", title=label, format=",.1f"))
+    if by_format:
+        tooltip.insert(1, alt.Tooltip("format:N", title="Định dạng"))
+    chart = alt.Chart(pd.DataFrame(values)).encode(x=x, tooltip=tooltip)
     layers = []
-    if incidents:
-        first, last = rows[0]["month_start"], rows[-1]["month_start"]
-        shading = [{"start": max(row["start_month"], first),
-                    "end": min(shift(row["end_month"], 1), shift(last, 1)),
-                    "name": row["incident_id"]} for row in incidents]
-        layers.append(alt.Chart(pd.DataFrame(shading)).mark_rect(color="#e8ba69", opacity=0.22)
-                      .encode(x="start:T", x2="end:T", tooltip=alt.Tooltip("name:N", title="Sự cố")))
-    layers.extend([line.mark_line(strokeWidth=3, invalid="break-paths-show-domains"),
-                   line.mark_circle(size=48, opacity=0.9)])
-    st.altair_chart(alt.layer(*layers).properties(height=260).configure(font=FONT_FAMILY).configure_view(stroke=None)
-                    .configure_axis(labelColor="#51605b", gridColor="#e7eeea", domain=False),
-                    width="stretch", theme=None)
+    shaded = [{"month": m.isoformat(), "name": event["incident_id"]}
+              for event in incidents for m in months if event["start_month"] <= m <= event["end_month"]]
+    if shaded:
+        layers.append(alt.Chart(pd.DataFrame(shaded)).mark_rect(color="#191919", opacity=0.055)
+                      .encode(x=x, tooltip=alt.Tooltip("name:N", title="Sự cố")))
+    if by_format:
+        color = alt.Color("format:N", title=None, scale=alt.Scale(
+            domain=list(FORMATS.values()), range=list(COLORS.values())), legend=None)
+        line = chart.encode(y=y, color=color)
+        # Preserve individual observations if the mean is unavailable.
+        layers.append(chart.mark_circle(size=28, opacity=0.55).encode(y=counts, color=color))
+        keys = [(COLORS[key], FORMATS[key]) for key in FORMATS if any(r["format_key"] == key for r in rows)]
+    else:
+        layers.append(chart.mark_bar(color=BLUE, opacity=0.32, width=alt.RelativeBandSize(band=0.82))
+                      .encode(y=counts))
+        if any(r["count"] == 0 for r in values):
+            layers.append(chart.transform_filter(alt.datum.count == 0).mark_circle(color=BLUE, size=35)
+                          .encode(y=counts))
+        line = chart.encode(y=y, color=alt.value(BLUE))
+        keys = [("#b9d5f0", "Từng tháng")]
+        if average and has_line:
+            keys.append((BLUE, label))
+    if has_line:
+        # A single three-month mean needs a point because there is no line segment yet.
+        layers.append(line.mark_line(strokeWidth=2, point=average and len(months) == 3,
+                                     invalid="break-paths-show-domains"))
+    graph = (alt.layer(*layers).properties(height=310).configure(font=FONT_FAMILY)
+             .configure_view(stroke=None).configure_axis(labelColor="#727783", gridColor="#e9e7e4",
+                                                        domainColor="#9ca3aa", labelFontSize=12))
+    st.altair_chart(graph, width="stretch", theme=None)
+    if shaded:
+        keys.append(("#dedede", "Kỳ có sự cố"))
+    labels = "".join(f'<span><i style="background:{color}"></i>{name}</span>' for color, name in keys)
+    st.html(f'<div class="bs-legend">{labels}</div>')
+    if average and not has_line:
+        st.caption("Cần ba tháng có quan sát liên tiếp để tính trung bình.")
 
 
 def format_share(rows) -> None:
@@ -173,19 +215,29 @@ def format_share(rows) -> None:
     if denominator == 0:
         st.info("Tỷ trọng chưa xác định vì tổng lượt mượn bằng 0.")
         return
-    frame = pd.DataFrame([{"format": FORMATS[key], "count": value, "share": value / denominator}
-                          for key, value in amounts.items()])
-    chart = alt.Chart(frame).mark_arc(innerRadius=65, outerRadius=94, cornerRadius=3).encode(
-        theta="count:Q", color=alt.Color("format:N", title=None,
-            scale=alt.Scale(domain=list(FORMATS.values()), range=list(COLORS.values())), legend=None),
-        tooltip=[alt.Tooltip("format:N", title="Định dạng"),
-                 alt.Tooltip("count:Q", title="Lượt mượn", format=",.0f"),
-                 alt.Tooltip("share:Q", title="Tỷ trọng", format=".1%")],
-    ).properties(height=195).configure(font=FONT_FAMILY)
-    st.altair_chart(chart, width="stretch", theme=None)
-    for key, val in amounts.items():
-        st.html(f'<div class="bookscope-share"><i style="background:{COLORS[key]}"></i>'
-                f'<span>{FORMATS[key]}</span><strong>{percent(val / denominator)}</strong></div>')
+    bars = "".join(f'<i style="width:{val / denominator:.5%};background:{COLORS[key]}"></i>'
+                   for key, val in amounts.items())
+    labels = "".join(f'<span><i style="background:{COLORS[key]}"></i>{FORMATS[key]} '
+                     f'<strong>{percent(val / denominator)}</strong></span>' for key, val in amounts.items())
+    st.html(f'<div class="bs-share">{bars}</div><div class="bs-legend">{labels}</div>')
+
+
+def ranking_shelf(rows, metric: str, heading: str) -> None:
+    """Typeset book jackets from the published metadata, which has no cover images."""
+    books = []
+    for row in rows:
+        title = escape(row["title_display"])
+        jacket = escape(row["title_display"].split(": ", 1)[0])
+        author = escape(row["creator_raw"] or "Chưa rõ tác giả")
+        value = (f'{number(row["rolling_3m_sum"])} lượt mượn' if metric == "volume"
+                 else percent(row["book_growth_3m"], signed=True))
+        books.append(f"""
+            <li><div class="bs-jacket"><span>{number(row["rank"])}</span>
+              <div aria-hidden="true"><b>{jacket}</b><i></i><small>{author}</small></div>
+            </div>
+            <strong>{title}</strong>{author}<em>{value}</em></li>""")
+    st.html(f'<section class="bs-ranking"><h2>{escape(heading)}</h2>'
+            f'<ol>{"".join(books)}</ol></section>')
 
 
 def table(rows, columns=None, *, height="auto") -> None:

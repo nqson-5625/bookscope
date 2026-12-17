@@ -8,73 +8,92 @@ import streamlit as st
 from modules.dashboard import data
 from modules.dashboard.presentation import (
     FORMATS, MODES, REASONS, STATUS, checkout_chart, cohort_metrics, context, csv_download, format_share,
-    hero, incident_note, local_time, month_label, next_incidents, number, percent,
-    record_select, shift, table, totals,
+    incident_note, local_time, month_label, monthly_totals, next_incidents, number, page_heading, percent,
+    ranking_shelf, record_select, shift, table, totals,
 )
 
 
 def overview_page(pin: data.Publication) -> None:
-    hero()
     rows = data.overview(pin)
     months = sorted({row["month_start"] for row in rows})
     if not months:
         st.info("Chưa có dữ liệu tổng hợp cho publication này.")
         return
-    left, right = st.columns([2, 1])
-    start, end = (months[0], months[-1])
+    heading = st.container()
+    with st.container(horizontal=True, vertical_alignment="center", key="chart_controls"):
+        view = st.segmented_control("Hiển thị", ["Tổng", "Theo định dạng"], default="Tổng",
+                                    label_visibility="collapsed")
+        average = st.checkbox("Trung bình 3 tháng", value=True,
+                              help="Tính từ tháng hiện tại và hai tháng liền trước trong khoảng đang xem.")
+        format_key = st.selectbox("Định dạng", (None, *FORMATS), width=190, label_visibility="collapsed",
+                                  format_func=lambda key: FORMATS.get(key, "Cả hai định dạng"))
+    chart = st.container()
+    start, end = months[0], months[-1]
     if len(months) > 1:
-        start, end = left.select_slider("Khoảng thời gian", months, value=(start, end), format_func=month_label)
-    format_key = right.selectbox("Định dạng", (None, *FORMATS), format_func=lambda key: FORMATS.get(key, "Cả hai định dạng"))
+        start, end = st.select_slider("Khoảng thời gian", months, value=(start, end),
+                                      format_func=month_label, label_visibility="collapsed")
     formats = (format_key,) if format_key else tuple(FORMATS)
     period = f"{month_label(start)} – {month_label(end)}"
-    context(pin, data.OVERVIEW, period, FORMATS.get(format_key, "Sách điện tử · Sách in"))
+    media = FORMATS.get(format_key, "Sách điện tử và sách in")
     selected = [r for r in rows if start <= r["month_start"] <= end and r["format_key"] in formats]
     incident_rows = next_incidents(data.incidents(pin), formats, start, end)
     all_count, latest, mom, yoy = totals(rows, formats, start, end)
+    with heading:
+        page_heading("Lượt mượn tại Thư viện Công cộng Seattle",
+                     f"{number(all_count)} lượt mượn · {media} · {period}", overview=True)
+    with chart:
+        if selected:
+            split = view == "Theo định dạng"
+            if split:
+                series = [dict(row, format_key=fmt) for fmt in formats
+                          for row in monthly_totals(rows, (fmt,), start, end)]
+            else:
+                series = monthly_totals(rows, formats, start, end)
+            checkout_chart(series, incident_rows, by_format=split, average=average)
+        else:
+            st.info("Không có quan sát trong phạm vi đã chọn.")
+    with st.container(horizontal=True, vertical_alignment="center", horizontal_alignment="distribute"):
+        st.caption("Nguồn · Seattle Public Library, Checkouts by Title")
+        if selected:
+            csv_download([{"scope_id": data.OVERVIEW, "publication_version": pin.data_version, **row}
+                          for row in selected], "overview")
+    incident_note(incident_rows)
+    context(pin, data.OVERVIEW, period, media)
     cards = st.columns(4)
     cards[0].metric("Tổng lượt mượn", number(all_count), help="Tổng của các tháng và định dạng đang chọn.")
     cards[1].metric(f"Lượt mượn {month_label(end)}", number(latest))
     for card, title, (value, status) in ((cards[2], "So với tháng trước", mom),
-                                          (cards[3], "So với cùng kỳ năm trước", yoy)):
+                                         (cards[3], "So với cùng kỳ năm trước", yoy)):
         card.metric(title, percent(value, signed=True), help=STATUS.get(status, status))
-    incident_note(incident_rows)
-    main, share = st.columns([2.2, 1])
-    with main, st.container(border=True):
-        st.subheader("Lượt mượn theo tháng")
-        if selected:
-            checkout_chart(selected, incident_rows, by_format=True)
-        else:
-            st.info("Không có quan sát trong phạm vi đã chọn.")
-    with share, st.container(border=True):
-        st.subheader("Tỷ trọng định dạng")
-        st.caption(f"{period} · Cả hai định dạng")
-        all_formats = [r for r in rows if start <= r["month_start"] <= end]
-        if totals(rows, FORMATS, start, end)[0] is None:
-            st.info("Thiếu quan sát của một hoặc nhiều định dạng trong kỳ.")
-        else:
-            format_share(all_formats)
-
+    st.subheader("Tỷ trọng định dạng")
+    st.caption(f"{period} · Cả hai định dạng")
+    if totals(rows, FORMATS, start, end)[0] is None:
+        st.info("Thiếu quan sát của một hoặc nhiều định dạng trong kỳ.")
+    else:
+        format_share([r for r in rows if start <= r["month_start"] <= end])
     if selected:
         with st.expander("Dữ liệu theo tháng và snapshot nguồn"):
             table(selected, ["month_start", "format_key", "checkouts", "mom_change",
                              "yoy_change", "source_snapshot_id"])
-            csv_download([{"scope_id": data.OVERVIEW, "publication_version": pin.data_version, **row}
-                          for row in selected], "overview")
 
 
 def explorer_page(pin: data.Publication) -> None:
-    st.title("Sách & Xếp hạng")
-    st.caption("Tra cứu tên sách hoặc tác giả, xem lượt mượn theo tháng và xếp hạng trong cohort đã chọn.")
+    page_heading("Sách & Xếp hạng", "Tra cứu lượt mượn theo tên sách hoặc tác giả trong cohort BookScope.")
     months = data.calendar(pin)
     if not months:
         st.info("Chưa có lịch dữ liệu sách.")
         return
+    search = st.text_input("Tên sách hoặc tác giả", placeholder="Tìm tên sách hoặc tác giả",
+                           icon=":material/search:", label_visibility="collapsed", width=560, max_chars=120).strip()
     period, medium, ranking = st.columns(3)
     month = period.selectbox("Tháng xếp hạng", months, format_func=month_label, key="books_month")
     fmt = medium.selectbox("Định dạng", FORMATS, format_func=FORMATS.__getitem__, key="books_format")
     metric = ranking.selectbox("Xếp theo", ("volume", "growth"),
         format_func={"volume": "Lượt mượn 3 tháng", "growth": "Tăng trưởng 3 tháng"}.__getitem__)
-    search = st.text_input("Tên sách hoặc tác giả", placeholder="Chẳng hạn Octavia Butler", max_chars=120).strip()
+    rows = data.rankings(pin, month, fmt, metric, search)
+    if rows and not search:
+        heading = "Sách được mượn nhiều nhất" if metric == "volume" else "Sách tăng trưởng cao nhất"
+        ranking_shelf(rows[:5], metric, f"{heading} trong cohort · {month_label(month)}")
     context(pin, data.DETAIL, month_label(month), FORMATS[fmt], pin.trend)
     cohort_metrics(data.cohort_summary(pin, month, fmt))
     st.caption("Mỗi dòng là một bản ghi theo tên, tác giả, định dạng và kênh mượn. Các hạng thuộc cohort BookScope.")
@@ -82,12 +101,11 @@ def explorer_page(pin: data.Publication) -> None:
         st.info("Cohort được chọn bằng dữ liệu cả năm 2023. Xếp hạng trước 12/2023 dùng để mô tả lịch sử.")
     incident_rows = data.incidents(pin)
     incident_note(next_incidents(incident_rows, (fmt,), shift(month, -5 if metric == "growth" else -2), month))
-    rows = data.rankings(pin, month, fmt, metric, search)
     if not rows:
         st.info("Không tìm thấy bản ghi phù hợp với bộ lọc này.")
         return
-    with st.container(border=True):
-        st.subheader("Kết quả tra cứu" if search else "Xếp hạng trong cohort")
+    with st.container():
+        st.subheader("Kết quả tra cứu" if search else "Bảng xếp hạng")
         st.caption("Tối đa 50 kết quả. Hạng được tính trong toàn cohort của cùng tháng và định dạng.")
         table(rows, ["rank", "title_display", "creator_raw", "checkouttype_raw", "checkouts",
                      "rolling_3m_sum", "book_growth_3m"], height=300)
@@ -111,8 +129,8 @@ def explorer_page(pin: data.Publication) -> None:
                "Khoảng trống trên đồ thị là tháng thiếu dữ liệu. Điểm 0 là tháng quan sát được 0 lượt.")
     events = next_incidents(incident_rows, (fmt,), start, end)
     incident_note(events)
-    with st.container(border=True):
-        checkout_chart(history, events)
+    average = st.checkbox("Trung bình 3 tháng", value=True)
+    checkout_chart(history, events, average=average)
     with st.expander("Quan sát, xu hướng và snapshot nguồn"):
         table(history)
         csv_download([{"scope_id": data.DETAIL, "publication_version": pin.data_version,
@@ -121,8 +139,7 @@ def explorer_page(pin: data.Publication) -> None:
 
 
 def decision_page(pin: data.Publication) -> None:
-    st.title("Hỗ trợ quyết định")
-    st.caption("Danh sách ưu tiên xem xét của cohort BookScope, kèm bằng chứng và mức độ tin cậy.")
+    page_heading("Hỗ trợ quyết định", "Xem điểm ưu tiên, bằng chứng và độ tin cậy của từng sách trong cohort.")
     months = data.calendar(pin, decision=True) if pin.score else []
     if not months:
         context(pin, data.DETAIL, "Chưa có kỳ chấm điểm", "Sách điện tử · Sách in")
@@ -134,8 +151,8 @@ def decision_page(pin: data.Publication) -> None:
     mode = handling.selectbox("Chế độ sự cố", MODES, help="FLAGGED để trống điểm nếu cửa sổ bằng chứng chạm sự cố. "
                              "RAW giữ dữ liệu gốc. EXCLUDED loại các tháng theo chính sách.")
     k = limit.selectbox("Ngưỡng hạng Top-K", (10, 20, 50), index=1)
-    search = st.text_input("Tìm bản ghi để xem giải thích", placeholder="Nhập tên sách hoặc tác giả",
-                           max_chars=120).strip()
+    search = st.text_input("Tìm bản ghi để xem giải thích", placeholder="Tìm sách hoặc tác giả để xem giải thích",
+                           icon=":material/search:", label_visibility="collapsed", width=560, max_chars=120).strip()
     context(pin, data.DETAIL, month_label(month), FORMATS[fmt], pin.score)
     cohort_metrics(data.cohort_summary(pin, month, fmt))
     counts, rows = data.decision_candidates(pin, month, fmt, mode, k, search)
@@ -147,7 +164,7 @@ def decision_page(pin: data.Publication) -> None:
                 else "Không tìm thấy sách hoặc tác giả trong nhóm đã chọn.")
         return
 
-    with st.container(border=True):
+    with st.container():
         st.subheader("Kết quả tra cứu" if search else f"Top {k} ứng viên trong cohort")
         if not search:
             st.caption("Giữ các bản ghi đồng hạng tại ngưỡng đã chọn.")
@@ -192,8 +209,7 @@ def decision_page(pin: data.Publication) -> None:
 
 
 def reliability_page(pin: data.Publication) -> None:
-    st.title("Độ tin cậy dữ liệu")
-    st.caption("Theo dõi gate, truy vết snapshot và kiểm tra các lần chạy pipeline.")
+    page_heading("Độ tin cậy dữ liệu", "Theo dõi chất lượng dữ liệu, truy vết snapshot và kiểm tra các lần chạy pipeline.")
     facts = data.reliability(pin)
     snapshots = facts["snapshots"]
     latest_data = max((row["month_start"] for row in snapshots), default=None)
