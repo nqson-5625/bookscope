@@ -1,8 +1,8 @@
 # Dashboard BookScope
 
 Dashboard là ứng dụng Streamlit tiếng Việt đọc dữ liệu BookScope đã công bố
-trong PostgreSQL. Bốn trang bám theo mục 10 của [đặc tả kỹ thuật](BookScope.pdf).
-Luồng tra cứu tên sách hoặc tác giả và biểu đồ theo tháng tham chiếu
+trong PostgreSQL. Bốn trang phân tích bám theo mục 10 của [đặc tả kỹ thuật](BookScope.pdf).
+Trang chủ, menu, biểu đồ và bảng xếp hạng tham chiếu giao diện
 [What’s Seattle Reading?](https://www.whats-seattle-reading.com/).
 
 ## Chạy tại máy phát triển
@@ -22,12 +22,17 @@ Streamlit phục vụ tại `http://127.0.0.1:8501` theo mặc định. Có th�
 
 ## Các trang
 
+Trang chủ `/` có bốn thẻ điều hướng và biểu đồ tổng lượt mượn. Nhấn biểu tượng
+BookScope để về trang chủ, kính lúp để tìm sách hoặc menu bên phải để đổi trang.
+Mục **Giới thiệu** hiển thị phiên bản Gold, Trend, Incident và Decision đang đọc.
+Trên màn hình hẹp, mục này nằm trong menu.
+
 | Trang | Dữ liệu và thao tác |
 | --- | --- |
-| Tổng quan | `ALL_ELIGIBLE_AGG`. Chọn khoảng tháng và định dạng. Xem tổng lượt mượn trong kỳ, MoM/YoY của tháng cuối, tỷ trọng hai định dạng, vùng thời gian có sự cố và snapshot nguồn. |
-| Sách & Xếp hạng | `SELECTED_DETAIL`. Tìm theo tên sách hoặc tác giả, đổi giữa hạng lượt mượn 3 tháng và hạng tăng trưởng 3 tháng. Mở lịch sử 12, 24 hoặc 36 tháng của bản ghi, xem nhãn trend và truy vết tháng quan sát. |
-| Hỗ trợ quyết định | `SELECTED_DETAIL`. Đọc điểm đã công bố theo tháng, định dạng và chế độ `FLAGGED`, `RAW` hoặc `EXCLUDED`. Xem V/G/S, tập so sánh, cửa sổ bằng chứng, lý do, giới hạn và kết quả của ba chế độ. Tra tên sách hoặc tác giả để xem giải thích khi điểm trống. |
-| Độ tin cậy dữ liệu | Gate DQ hiện tại, phép kiểm theo kỳ và trường, bản ghi cách ly, timeline sự cố, lịch sử pipeline và bảng snapshot của publication. Có thể chọn DQ dùng để công bố hoặc lần DQ mới nhất khi hai lần khác nhau. |
+| [Tổng quan](http://127.0.0.1:8501/overview) | `ALL_ELIGIBLE_AGG`. Dùng thanh trượt dưới biểu đồ để chọn tháng. Chuyển giữa Tổng và Theo định dạng. Xem tổng lượt mượn trong kỳ, MoM/YoY của tháng cuối, tỷ trọng hai định dạng, vùng thời gian có sự cố và snapshot nguồn. |
+| [Sách & Xếp hạng](http://127.0.0.1:8501/books) | `SELECTED_DETAIL`. Tìm theo tên sách hoặc tác giả, đổi giữa hạng lượt mượn 3 tháng và hạng tăng trưởng 3 tháng. Mở lịch sử 12, 24 hoặc 36 tháng của bản ghi, xem nhãn trend và truy vết tháng quan sát. |
+| [Hỗ trợ quyết định](http://127.0.0.1:8501/decision) | `SELECTED_DETAIL`. Đọc điểm đã công bố theo tháng, định dạng và chế độ `FLAGGED`, `RAW` hoặc `EXCLUDED`. Xem V/G/S, tập so sánh, cửa sổ bằng chứng, lý do, giới hạn và kết quả của ba chế độ. Tra tên sách hoặc tác giả để xem giải thích khi điểm trống. |
+| [Độ tin cậy dữ liệu](http://127.0.0.1:8501/reliability) | Gate DQ hiện tại, phép kiểm theo kỳ và trường, bản ghi cách ly, timeline sự cố, lịch sử pipeline và bảng snapshot của publication. Có thể chọn DQ dùng để công bố hoặc lần DQ mới nhất khi hai lần khác nhau. |
 
 Sách & Xếp hạng và Hỗ trợ quyết định hiển thị **Bản ghi cohort có quan sát**
 và **Độ phủ lượt mượn của cohort** ngay dưới thông tin phạm vi. Hai thẻ đọc
@@ -40,12 +45,13 @@ tiêu riêng. Thiếu chỉ số hiển thị `—`.
 
 Tab Pipeline & lineage cho phép chọn từng lần chạy thực, xem trạng thái,
 thời gian bắt đầu/kết thúc theo giờ Việt Nam và thời lượng từng bước. Bước
-lỗi có vùng mở rộng để đọc lỗi đã lưu. Sidebar tự thu gọn trên màn hình hẹp.
+lỗi có vùng mở rộng để đọc lỗi đã lưu.
 
-Font Arial được dùng thống nhất cho tiêu đề, nội dung, bộ lọc, bảng dữ liệu
-và biểu đồ để hiển thị tiếng Việt đồng bộ. Cấu hình font Streamlit nằm trong
-`.streamlit/config.toml`; CSS và biểu đồ dùng cùng họ font. Không tải font từ
-dịch vụ bên ngoài.
+Trong chế độ Tổng, cột xanh nhạt biểu thị lượt mượn từng tháng. Khi tách theo
+định dạng, các chấm màu cam và tím lần lượt biểu thị sách điện tử và sách in.
+Đường trung bình ba tháng chỉ tính khi tháng hiện tại và hai tháng liền trước
+đều có quan sát trong khoảng đang xem. Bỏ chọn **Trung bình 3 tháng** để xem
+đường nối số liệu từng tháng. Vùng xám đánh dấu kỳ có sự cố.
 
 CSV mang phiên bản và phạm vi phục vụ việc đối chiếu. Tên sách và tác giả được
 tra cứu trong cohort. Khoảng trống trên chuỗi biểu thị tháng thiếu quan sát.
@@ -77,12 +83,15 @@ trỏ Gold cần thêm một Gold đã công bố để mô phỏng chuyển phi
 dịch rollback. Các kiểm thử Streamlit xác minh cả bốn trang và trạng thái
 thiếu dữ liệu đáng tin cậy ở kỳ sự cố.
 
-<details>
-<summary>Ảnh đầu trang Tổng quan</summary>
+## Tài nguyên giao diện
 
-Ảnh minh họa [library-shelves.webp](../src/modules/dashboard/library-shelves.webp)
-được tạo bằng công cụ ImageGen tích hợp và tối ưu về WebP.
+Chạy ứng dụng từ thư mục gốc để Streamlit đọc [cấu hình](../.streamlit/config.toml).
+[Thư mục static](../src/modules/dashboard/static/) chứa ảnh xem trước chụp từ bốn trang
+và các phông chữ có bộ ký tự tiếng Việt. Các ảnh thẻ là minh họa tĩnh. Chỉ số và
+biểu đồ bên dưới các thẻ luôn đọc publication đang phục vụ. Bìa minh họa trong
+xếp hạng được trình bày bằng CSS từ tên sách và tác giả trong dữ liệu.
 
-> Wide 3:2 landscape editorial photograph for the right half of a narrow dashboard hero about library loans. Intimate close-up of vertical rows of real clothbound library books on oak shelving, rich forest green, muted teal, warm cream and amber book spines; soft indirect window light from upper right, natural rich shadow and lightly visible wood grain. Low contrast on the left edge so it can blend into a dark forest-green background via CSS. Refined contemporary library photography, detailed but understated. Frame straight on, slightly oblique shelf perspective. Full bleed. No people, legible lettering, graphics, typography, signage, brands, buttons, or interface.
-
-</details>
+Tiêu đề dùng [Fraunces](https://fontsource.org/fonts/fraunces), nội dung và biểu đồ
+dùng [Inter](https://fontsource.org/fonts/inter). Cả hai phông được phục vụ tại máy
+theo giấy phép [OFL của Fraunces](../src/modules/dashboard/static/fraunces-OFL.txt)
+và [OFL của Inter](../src/modules/dashboard/static/inter-OFL.txt).

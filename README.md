@@ -138,6 +138,6 @@ trend và chính sách incident. Xem [hướng dẫn và kết quả](docs/analy
 ## Dashboard
 
 Chạy ứng dụng Streamlit tại máy phát triển với `python -m modules.dashboard`
-sau khi cài dependencies và đặt `PYTHONPATH=src`. Bốn trang gồm Tổng quan,
+sau khi cài dependencies và đặt `PYTHONPATH=src`. Trang chủ dẫn đến Tổng quan,
 Sách & Xếp hạng, Hỗ trợ quyết định và Độ tin cậy dữ liệu. Xem
 [hướng dẫn Dashboard](docs/dashboard.md) về bộ lọc, CSV, truy vết và kiểm thử.
