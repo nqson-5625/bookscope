@@ -223,17 +223,16 @@ def format_share(rows) -> None:
 
 
 def ranking_shelf(rows, metric: str, heading: str) -> None:
-    """Typeset book jackets from the published metadata, which has no cover images."""
+    """Show ranked books with a shared placeholder for unavailable cover images."""
     books = []
     for row in rows:
         title = escape(row["title_display"])
-        jacket = escape(row["title_display"].split(": ", 1)[0])
         author = escape(row["creator_raw"] or "Chưa rõ tác giả")
         value = (f'{number(row["rolling_3m_sum"])} lượt mượn' if metric == "volume"
                  else percent(row["book_growth_3m"], signed=True))
         books.append(f"""
             <li><div class="bs-jacket"><span>{number(row["rank"])}</span>
-              <div aria-hidden="true"><b>{jacket}</b><i></i><small>{author}</small></div>
+              <div class="bs-cover-placeholder" aria-hidden="true"></div>
             </div>
             <strong>{title}</strong>{author}<em>{value}</em></li>""")
     st.html(f'<section class="bs-ranking"><h2>{escape(heading)}</h2>'

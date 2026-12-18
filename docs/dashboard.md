@@ -88,8 +88,10 @@ thiếu dữ liệu đáng tin cậy ở kỳ sự cố.
 Chạy ứng dụng từ thư mục gốc để Streamlit đọc [cấu hình](../.streamlit/config.toml).
 [Thư mục static](../src/modules/dashboard/static/) chứa ảnh xem trước chụp từ bốn trang
 và các phông chữ có bộ ký tự tiếng Việt. Các ảnh thẻ là minh họa tĩnh. Chỉ số và
-biểu đồ bên dưới các thẻ luôn đọc publication đang phục vụ. Bìa minh họa trong
-xếp hạng được trình bày bằng CSS từ tên sách và tác giả trong dữ liệu.
+biểu đồ bên dưới các thẻ luôn đọc publication đang phục vụ. Trang Sách & Xếp hạng
+dùng ô giữ chỗ tỷ lệ 2:3 với [biểu tượng ảnh Lucide](../src/modules/dashboard/static/image.svg)
+theo [giấy phép ISC](../src/modules/dashboard/static/lucide-LICENSE.txt).
+Tên sách, tác giả và chỉ số xếp hạng hiển thị bên dưới mỗi ô.
 
 Tiêu đề dùng [Fraunces](https://fontsource.org/fonts/fraunces), nội dung và biểu đồ
 dùng [Inter](https://fontsource.org/fonts/inter). Cả hai phông được phục vụ tại máy
