@@ -8,13 +8,13 @@ import altair as alt
 import pandas as pd
 import streamlit as st
 
+from modules.book_formats import FORMAT_LABELS as FORMATS
 from modules.gold_analytics_marts.kpi_reference import rate
 
 
-FORMATS = {"EBOOK": "Sách điện tử", "PRINT_BOOK": "Sách in"}
 FONT_FAMILY = "Inter"
 BLUE = "#3f88cc"
-COLORS = {"EBOOK": "#ed8b00", "PRINT_BOOK": "#71529e"}
+COLORS = {"EBOOK": "#ed8b00", "PRINT_BOOK": "#71529e", "AUDIOBOOK": "#147e74", "COMIC": "#b4496b"}
 MODES = ("FLAGGED", "RAW", "EXCLUDED")
 STATUS = {
     "READY": "Đủ bằng chứng", "CONTEXT": "Có bối cảnh sự cố",
@@ -71,20 +71,23 @@ def shift(month: date, offset: int) -> date:
     return date(year, index + 1, 1)
 
 
-def monthly_totals(rows, formats, start, end):
+def monthly_totals(rows, formats, start, end, *, all_eligible=False):
     """Keep missing calendar months and partial totals distinct from observed zeros."""
     lookup = {(row["month_start"], row["format_key"]): row["checkouts"] for row in rows}
     series = []
     month = start
     while month <= end:
         values = [lookup.get((month, fmt)) for fmt in formats]
-        series.append({"month_start": month, "checkouts": None if None in values else sum(values)})
+        if all_eligible:
+            # A verified overview may have only one eligible format for this month.
+            values = [value for value in values if value is not None]
+        series.append({"month_start": month, "checkouts": sum(values) if values and None not in values else None})
         month = shift(month, 1)
     return series
 
 
-def totals(rows, formats, start, end):
-    series = monthly_totals(rows, formats, min(start, shift(end, -12)), end)
+def totals(rows, formats, start, end, *, all_eligible=False):
+    series = monthly_totals(rows, formats, min(start, shift(end, -12)), end, all_eligible=all_eligible)
     months = [r["checkouts"] for r in series if r["month_start"] >= start]
     latest = months[-1]
     return (None if None in months else sum(months), latest,
@@ -208,9 +211,14 @@ def checkout_chart(rows, incidents, *, by_format: bool = False, average: bool = 
         st.caption("Cần ba tháng có quan sát liên tiếp để tính trung bình.")
 
 
+def observed_formats(rows) -> tuple[str, ...]:
+    observed = {row["format_key"] for row in rows}
+    return tuple(fmt for fmt in FORMATS if fmt in observed)
+
+
 def format_share(rows) -> None:
     amounts = {key: sum(row["checkouts"] for row in rows if row["format_key"] == key)
-               for key in FORMATS}
+               for key in observed_formats(rows)}
     denominator = sum(amounts.values())
     if denominator == 0:
         st.info("Tỷ trọng chưa xác định vì tổng lượt mượn bằng 0.")
@@ -262,6 +270,6 @@ def csv_download(rows, name, label="Tải CSV") -> None:
 
 
 def record_select(rows, label, key):
-    labels = {row["book_record_key"]: (f"{row['title_display']} · {row['creator_raw'] or 'Chưa rõ tác giả'}"
-              f" · {row['checkouttype_raw']} · {row['book_record_key'][:8]}") for row in rows}
+    labels = {row["book_record_key"]: (f"{row['title_display']} - {row['creator_raw'] or 'Chưa rõ tác giả'}"
+              f" - {row['checkouttype_raw']} - {row['book_record_key'][:8]}") for row in rows}
     return st.selectbox(label, labels, format_func=labels.__getitem__, key=key)

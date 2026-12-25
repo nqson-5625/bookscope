@@ -1,8 +1,7 @@
 # Incident Awareness
 
 `modules.incident_awareness` gắn bối cảnh sự cố với Gold và Trend đã công bố, rồi
-so sánh độ nhạy KPI và thứ hạng của cohort. Theo [BookScope.pdf](BookScope.pdf)
-mục 8.3–8.4 và T-INC-01, module cung cấp ba chế độ:
+so sánh độ nhạy KPI và thứ hạng của cohort. Ba chế độ dùng cùng phiên bản đầu vào.
 
 | Chế độ | Lượt mượn | Cờ bối cảnh | KPI và hạng |
 | --- | --- | --- | --- |
@@ -25,7 +24,9 @@ Hai định dạng `EBOOK` và `PRINT_BOOK` đều được gắn cờ. Policy m
 hai khỏi kịch bản `EXCLUDED` để đo độ nhạy; dữ liệu này chưa chứng minh ảnh hưởng
 đồng đều cho từng định dạng hay book tuple. `context_formats` và
 `excluded_formats` có thể cấu hình riêng, nhưng phải tăng `policy_version` khi
-đổi policy, nguồn, mã hoặc phiên bản Trend đầu vào.
+đổi policy, nguồn, mã hoặc phiên bản Trend đầu vào. Sách nói và truyện tranh
+vẫn được phân tích. Việc mở rộng phạm vi sách không tự đưa hai định dạng này
+vào danh sách chịu ảnh hưởng của sự cố.
 
 `ops.data_incidents` lưu khoảng thời gian, định dạng, ghi chú bằng chứng và URL
 theo `data_version × trend_rules_version × policy_version × incident_id`.
@@ -83,17 +84,14 @@ không chuyển con trỏ `current`. `run` lặp lại với cùng phiên bản,
 trả `REUSED`. `validate` kiểm số dòng và checksum đã lưu. `replay` tính lại từ
 Gold/Trend và so checksum mà không ghi lại fact.
 
-## Kiểm tra trên dữ liệu hiện hành
+## Kết quả MVP ngày 25/12/2026
 
-Gold `054b82c4b0f5be802d27f72d6537e480ba09aadef824206e6def46a3ee801fee`
-và Trend `trend_v3_2026_12_09` tạo 1 incident, 72 overview, 36.000 book, 72
-comparison. Sáu dòng overview có cờ (ba tháng × hai format). Checksum kết quả:
-`6ff76fccb9d2ecd20de7379094dc87bccc6616128de8dc128e57ca5711639b6e`.
-Với `PRINT_BOOK` tháng 05/2024, `FLAGGED` giữ 167.334 lượt mượn; `EXCLUDED`
-trả `NULL` và không xếp hạng. Tháng 08/2024 có 185.524 lượt mượn nhưng MoM và
-rolling 3 tháng ở kịch bản loại trừ vẫn `NULL` vì cửa sổ đi qua tháng 07.
-Tổng cộng 14 dòng comparison không thể so hạng, gồm cả đầu chuỗi chưa đủ lịch
-sử ba tháng. Bộ kiểm thử unit và PostgreSQL kiểm tra replay, số gốc, policy
-toggle, khoảng trống lịch và tính bất biến của run thành công. Xem
-[biên bản nghiệm thu ngày 10/12/2026](incident_acceptance_2026-12-10.md) cho
-đối chiếu SQL độc lập và thử nghiệm lỗi.
+Chính sách `incident_v4_2026_12_10` trên [bản công bố MVP](mvp_validation.md) tạo 108 dòng `ds.incident_overview`, 36.000 dòng `ds.incident_books` và 108 dòng `ds.incident_comparisons`. Sáu cặp tháng × định dạng bị loại trong kịch bản `EXCLUDED`.
+
+| Tháng | Lượt mượn `PRINT_BOOK` gốc | Lượt mượn `EBOOK` gốc |
+| --- | ---: | ---: |
+| 05/2024 | 167.334 | 205.550 |
+| 06/2024 | 91.630 | 145.090 |
+| 07/2024 | 84.113 | 225.241 |
+
+`EXCLUDED` để trống các giá trị trên khi tính lại KPI. Trong lưới khóa sách × tháng, 654 dòng sách in và 1.083 dòng sách điện tử mang cờ loại trừ. Toàn bộ 15.156 dòng sách nói nằm ngoài phạm vi loại trừ của chính sách này.

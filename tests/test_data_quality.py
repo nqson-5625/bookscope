@@ -15,6 +15,7 @@ from modules.bronze_loading import connect_database
 from modules.data_quality.checks import evaluate, selection_sha256
 from modules.data_quality.__main__ import _run
 from modules.data_quality.dbt_contract import REQUIRED_MODELS, REQUIRED_TESTS
+from modules.periods import PeriodScope
 from modules.data_quality.dbt_evidence import assess_build
 
 
@@ -40,10 +41,15 @@ def silver_build_fixture():
         records.append({"unique_id": uid, "status": "success"})
     for name in sorted(REQUIRED_TESTS):
         uid = f"test.dbt_bookscope.{name}.fixture"
+        if name.startswith("silver_"):
+            path = f"tests/silver/{name}.sql"
+        elif name.startswith("source_"):
+            path = "models/sources.yml"
+        else:
+            path = "models/silver/schema.yml"
         nodes[uid] = {"name": name, "unique_id": uid,
                       "package_name": "dbt_bookscope", "resource_type": "test",
-                      "original_file_path": ("models/sources.yml" if name.startswith("source_")
-                                             else f"tests/silver_{name}.sql")}
+                      "original_file_path": path}
         records.append({"unique_id": uid, "status": "pass"})
     manifest = {"metadata": {"invocation_id": invocation,
                              "project_name": "dbt_bookscope"}, "nodes": nodes}
@@ -64,51 +70,52 @@ class DataQualityUnitTests(unittest.TestCase):
 
     def test_dbt_build_requires_every_model_and_test_once(self):
         manifest, artifact, invocation = silver_build_fixture()
-        valid, details, tests = assess_build(manifest, artifact, invocation, 72)
+        valid, details, tests = assess_build(manifest, artifact, invocation, 4, 4)
         self.assertTrue(valid, details)
+        self.assertFalse(assess_build(manifest, artifact, invocation, 4, 6)[0])
         self.assertEqual(details["expected_model_count"], 13)
         self.assertEqual(len(tests), 36)
         for resource_type in ("model.", "test."):
             partial = deepcopy(artifact)
             partial["results"] = [r for r in partial["results"]
                                   if not r["unique_id"].startswith(resource_type)]
-            valid, details, _ = assess_build(manifest, partial, invocation, 72)
+            valid, details, _ = assess_build(manifest, partial, invocation, 4, 4)
             self.assertFalse(valid)
             self.assertTrue(details["missing_results"])
         duplicate = deepcopy(artifact)
         duplicate["results"].append(deepcopy(duplicate["results"][0]))
-        valid, details, _ = assess_build(manifest, duplicate, invocation, 72)
+        valid, details, _ = assess_build(manifest, duplicate, invocation, 4, 4)
         self.assertFalse(valid)
         self.assertTrue(details["duplicate_results"])
         trimmed = deepcopy(manifest)
         trimmed["nodes"] = {key: value for key, value in trimmed["nodes"].items()
                             if value.get("name") not in
                             {"silver_grain_unique", "pipeline_gate"}}
-        valid, details, _ = assess_build(trimmed, artifact, invocation, 72)
+        valid, details, _ = assess_build(trimmed, artifact, invocation, 4, 4)
         self.assertFalse(valid)
         self.assertIn("silver_grain_unique", details["missing_tests"])
         self.assertIn("pipeline_gate", details["missing_models"])
         gold_selection = deepcopy(artifact)
         gold_selection["args"]["select"] = ["path:models/gold"]
-        valid, _, _ = assess_build(manifest, gold_selection, invocation, 72)
+        valid, _, _ = assess_build(manifest, gold_selection, invocation, 4, 4)
         self.assertFalse(valid)
-        valid, _, _ = assess_build(manifest, artifact, "other-invocation", 72)
+        valid, _, _ = assess_build(manifest, artifact, "other-invocation", 4, 4)
         self.assertFalse(valid)
 
     def test_complete_silver_build_can_exclude_gold_but_cannot_skip_silver_evidence(self):
         manifest, artifact, invocation = silver_build_fixture()
         artifact["args"]["exclude"] = ["tag:gold"]
-        valid, details, _ = assess_build(manifest, artifact, invocation, 72)
+        valid, details, _ = assess_build(manifest, artifact, invocation, 4, 4)
         self.assertTrue(valid, details)
         for name in ("silver_safe_bigint_boundaries", "source_not_null_ops_data_snapshots_period"):
             partial = deepcopy(artifact)
             partial["results"] = [row for row in partial["results"]
                                   if row["unique_id"] != f"test.dbt_bookscope.{name}.fixture"]
-            valid, details, _ = assess_build(manifest, partial, invocation, 72)
+            valid, details, _ = assess_build(manifest, partial, invocation, 4, 4)
             self.assertFalse(valid)
             self.assertTrue(details["missing_results"])
         artifact["args"]["exclude"] = ["silver_safe_bigint_boundaries"]
-        valid, _, _ = assess_build(manifest, artifact, invocation, 72)
+        valid, _, _ = assess_build(manifest, artifact, invocation, 4, 4)
         self.assertFalse(valid)
 
 
@@ -133,7 +140,7 @@ class DataQualityIntegrationTests(unittest.TestCase):
     def assess(self):
         return evaluate(self.conn, ROOT / "data/raw/seattle_checkouts",
                         ROOT / "configs/project_foundation.json",
-                        ROOT / "configs/source_ingestion.json")[0]
+                        ROOT / "configs/source_ingestion.json", PeriodScope("2023-01", "2025-12"))[0]
 
     def prepare_pass_gate(self):
         report = _run(self.conn, Namespace(

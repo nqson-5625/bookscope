@@ -4,16 +4,13 @@ from __future__ import annotations
 
 import re
 
+from modules.periods import parse_period
+
+
 def parse_nonnegative(value: object, name: str) -> int:
     if isinstance(value, bool) or not re.fullmatch(r"[0-9]+", str(value)):
         raise ValueError(f"invalid {name}: {value!r}")
     return int(str(value))
-
-
-def parse_period(period: str) -> tuple[int, int]:
-    if not re.fullmatch(r"[0-9]{4}-(0[1-9]|1[0-2])", period):
-        raise ValueError(f"invalid period: {period!r}")
-    return int(period[:4]), int(period[5:])
 
 
 def cohort_key(row: dict, aliases: dict[str, str]) -> tuple:

@@ -8,25 +8,26 @@ from pathlib import Path
 
 from psycopg import Connection
 
+from modules.periods import PeriodScope
 from modules.silver_transformation.__main__ import _audit_raw, _check_registry
 
 from .metrics import record_metric
 
 
 def record_raw_audit(conn: Connection, results: list[dict], raw_root: Path,
-                     foundation_path: Path, ingestion_path: Path) -> dict:
+                     foundation_path: Path, ingestion_path: Path, period: PeriodScope) -> dict:
     try:
-        audit, config = _audit_raw(raw_root, foundation_path, ingestion_path)
+        audit, config = _audit_raw(raw_root, foundation_path, ingestion_path, period)
     except (OSError, ValueError, KeyError, json.JSONDecodeError) as exc:
         audit = None
-        config = json.loads(foundation_path.read_text(encoding="utf-8"))
+        config = period.apply(json.loads(foundation_path.read_bytes()))
         config.update(json.loads(ingestion_path.read_text(encoding="utf-8")))
         record_metric(results, "RAW_AUDIT", "BLOCK", False,
                       details={"error": str(exc)})
     else:
         record_metric(results, "RAW_AUDIT", "BLOCK",
-                      len(audit["periods"]) == 36,
-                      expected=36, observed=len(audit["periods"]))
+                      set(audit["periods"]) == set(period.months),
+                      expected=len(period.months), observed=len(audit["periods"]))
     if audit is not None:
         try:
             _check_registry(conn, audit, config)
@@ -84,6 +85,7 @@ def record_manifest(results: list[dict], row: dict, bronze_stats: dict,
     record_metric(results, "MANIFEST_IDENTITY", "BLOCK",
                   manifest.get("snapshot_id") == snapshot_id
                   and manifest.get("stream") == stream
+                  and manifest.get("scope_id") == row["scope_id"]
                   and manifest.get("period") == month.strftime("%Y-%m"), **scope)
     observed_formats = {fmt for sid, fmt in bronze_stats if sid == snapshot_id}
     observed_formats.update(fmt for sid, fmt in silver_stats if sid == snapshot_id)

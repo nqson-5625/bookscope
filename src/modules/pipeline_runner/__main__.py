@@ -10,6 +10,7 @@ import sys
 from dotenv import load_dotenv
 import psycopg
 
+from modules.periods import add_period_args
 from modules.bronze_loading import connect_database
 
 from .logging import emit
@@ -64,7 +65,7 @@ def replay(snapshot_id: str | None) -> dict:
         before = validate_publication(conn, version)
         if snapshot_id and pinned_snapshot(conn, snapshot_id) is None:
             raise ValueError(f"snapshot is not pinned to current publication: {snapshot_id}")
-    runner = PipelineRunner(start="2023-01", end="2025-12")
+    runner = PipelineRunner()
     result = runner._run_process("gold_replay", runner._python("gold_analytics_marts", "replay"))
     reports = [r for r in result["records"] if isinstance(r, dict) and r.get("data_version")]
     if len(reports) != 1 or reports[0].get("outcome") != "REUSED" or reports[0]["data_version"] != version:
@@ -82,9 +83,9 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     refresh = commands.add_parser("refresh", help="Run or resume pipeline steps")
-    refresh.add_argument("--start", default="2023-01")
-    refresh.add_argument("--end", default="2025-12")
-    refresh.add_argument("--stream", choices=("overview", "detail", "both"), default="both")
+    add_period_args(commands.add_parser("plan", help="Resolve months without loading data"))
+    add_period_args(refresh)
+    refresh.add_argument("--stream", choices=("overview", "detail", "both"))
     refresh.add_argument("--raw-root", type=Path)
     refresh.add_argument("--run-id")
     selection = refresh.add_mutually_exclusive_group()
@@ -96,9 +97,11 @@ def main(argv: list[str] | None = None) -> int:
     offline = commands.add_parser("replay", help="Rebuild the current publication offline")
     offline.add_argument("--snapshot-id")
     args = parser.parse_args(argv)
-    if args.command == "refresh":
+    if args.command == "plan":
+        report = PipelineRunner(start=args.start, end=args.end, detail_scope=args.detail_scope).plan()
+    elif args.command == "refresh":
         report = PipelineRunner(start=args.start, end=args.end, stream=args.stream,
-                                raw_root=args.raw_root, run_id=args.run_id,
+                                detail_scope=args.detail_scope, raw_root=args.raw_root, run_id=args.run_id,
                                 from_step=args.from_step, only_step=args.only_step).run()
     elif args.command == "status":
         with connect_database() as conn:

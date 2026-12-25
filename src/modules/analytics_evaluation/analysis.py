@@ -7,7 +7,8 @@ from dataclasses import dataclass, replace
 from datetime import date
 from decimal import Decimal, ROUND_HALF_EVEN
 
-from modules.decision_support.analysis import CENT, FORMATS, MODES
+from modules.book_formats import FORMATS
+from modules.decision_support.analysis import CENT, MODES
 from modules.incident_awareness.analysis import competition_ranks
 from modules.trend_analytics.analysis import SeriesPolicy, analyze_series
 

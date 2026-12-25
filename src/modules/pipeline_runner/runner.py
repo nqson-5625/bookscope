@@ -13,7 +13,9 @@ from uuid import UUID, uuid4
 
 from modules.bronze_loading import connect_database
 from modules.raw_snapshot import latest_complete_snapshot
-from modules.source_ingestion.selection import iter_periods
+from modules.periods import (LATEST, SELECTED, PeriodScope, iter_periods, last_closed_month,
+                             resolve_period, scope_for)
+from modules.source_ingestion.selection import SodaClient, latest_source_month
 
 from .logging import emit
 from .registry import STEPS, selected_steps
@@ -51,11 +53,15 @@ def release_refresh_locks(conn, keys: list[str]) -> None:
 
 
 class PipelineRunner:
-    def __init__(self, *, start: str, end: str, stream: str = "both",
+    def __init__(self, *, start: str | None = None, end: str | None = None,
+                 stream: str | None = None, detail_scope: str | None = None,
                  raw_root: Path | None = None, run_id: str | None = None,
                  from_step: str | None = None, only_step: str | None = None):
-        self.start, self.end, self.stream = start, end, stream
-        self.raw_root = raw_root or ROOT / "data/raw/seattle_checkouts"
+        self.start, self.end, self.stream = start, end, stream or "both"
+        self.detail_scope = detail_scope or SELECTED
+        self.options = (start, end, stream, detail_scope, raw_root)
+        self.dq_run_id = None
+        self.raw_root = (raw_root or ROOT / "data/raw/seattle_checkouts").resolve()
         self.run_id = str(UUID(run_id)) if run_id else str(uuid4())
         self.requested = selected_steps(from_step=from_step, only_step=only_step)
         self.resuming = run_id is not None
@@ -63,6 +69,40 @@ class PipelineRunner:
         self.config = ROOT / "configs/project_foundation.json"
         self.ingestion_config = ROOT / "configs/source_ingestion.json"
         self.steps = {step.name: step for step in STEPS}
+
+    def plan(self) -> dict:
+        config = json.loads(self.config.read_bytes())
+
+        def latest(ceiling):
+            client = SodaClient(config["source_url"], os.getenv("SOCRATA_APP_TOKEN", ""))
+            return latest_source_month(client, ceiling)
+
+        start, end, _, scope, _ = self.options
+        policy = end or config.get("period_end") or config["period_end_policy"]
+        resolved_by_source = policy in ("latest", LATEST)
+        period = resolve_period(config, start, end, scope, latest=latest)
+        ceiling = last_closed_month()
+        self.start, self.end, self.detail_scope = period.start, period.end, period.detail_scope
+        return {**period.variables(), "start": period.start, "end": period.end,
+                "months": len(period.months), "expected_period_scopes": period.expected_count,
+                "stream": self.stream, "raw_root": str(self.raw_root.resolve()),
+                "period_end_policy": LATEST if resolved_by_source else "explicit",
+                "last_closed_month": ceiling,
+                "source_lag_months": (len(tuple(iter_periods(period.end, ceiling))) - 1
+                                      if resolved_by_source else None),
+                "mapping_version": config["mapping_version"]}
+
+    def _restore(self, details: dict) -> None:
+        start, end, stream, scope, root = self.options
+        original = PeriodScope(details["start"], details["end"], details.get("detail_scope", SELECTED))
+        saved_root = Path(details.get("raw_root", self.raw_root))
+        if ((start and start != original.start) or (end not in (None, "latest", original.end))
+                or (stream and stream != details["stream"])
+                or (scope and scope != original.detail_scope)
+                or (root and root.resolve() != saved_root.resolve())):
+            raise ValueError("resume scope differs from the original run")
+        self.start, self.end, self.detail_scope = original.start, original.end, original.detail_scope
+        self.stream, self.raw_root = details["stream"], saved_root
 
     def _python(self, module: str, *args: str) -> list[str]:
         return [sys.executable, "-m", f"modules.{module}", *args]
@@ -95,23 +135,25 @@ class PipelineRunner:
             time.sleep(min(2 ** (attempts - 1), 4))
 
     def _command(self, name: str) -> tuple[list[str], int]:
+        bounds = ("--start", self.start, "--end", self.end, "--detail-scope", self.detail_scope)
         if name == "ingestion":
             cmd = self._python("source_ingestion", "--raw-root", str(self.raw_root),
                 "--config", str(ROOT / "configs/project_foundation.json"),
                 "--ingestion-config", str(self.ingestion_config), "run",
-                "--start", self.start, "--end", self.end, "--stream", self.stream,
+                *bounds, "--stream", self.stream,
                 "--resume")
             return cmd, 2
         if name == "bronze":
             return self._python("bronze_loading", "--run-id", self.run_id,
                 "range", "--raw-root", str(self.raw_root), "--config", str(self.config),
-                "--start", self.start, "--end", self.end, "--stream", self.stream), 0
+                *bounds, "--stream", self.stream), 0
         if name == "silver":
-            return self._python("silver_transformation", "run", "--raw-root", str(self.raw_root)), 0
+            return self._python("silver_transformation", "run", "--raw-root", str(self.raw_root), *bounds), 0
         if name == "data_quality":
-            return self._python("data_quality", "run", "--raw-root", str(self.raw_root)), 0
+            return self._python("data_quality", "run", "--raw-root", str(self.raw_root), *bounds), 0
         if name == "gold":
-            return self._python("gold_analytics_marts", "build"), 0
+            return self._python("gold_analytics_marts", "build", *bounds,
+                                *(("--dq-run-id", self.dq_run_id) if self.dq_run_id else ())), 0
         if name == "publish":
             return [], 0
         raise ValueError(f"unknown step: {name}")
@@ -123,7 +165,8 @@ class PipelineRunner:
             verified = []
             for month in iter_periods(self.start, self.end):
                 for stream in streams:
-                    path, manifest = latest_complete_snapshot(self.raw_root, stream, month)
+                    path, manifest = latest_complete_snapshot(
+                        self.raw_root, stream, month, scope_id=scope_for(stream, self.detail_scope))
                     verified.append({"snapshot_id": manifest["snapshot_id"], "stream": stream,
                         "period": month,
                         "manifest_sha256": hashlib.sha256(
@@ -167,14 +210,14 @@ class PipelineRunner:
     def run(self) -> dict:
         foundation = self.config.read_bytes()
         ingest = self.ingestion_config.read_bytes()
-        scope = json.loads(foundation)
-        months = list(iter_periods(self.start, self.end))
-        if months[0] < scope["period_start"] or months[-1] > scope["period_end"]:
-            raise ValueError("requested range outside configured range")
+        if self.partial_selection and not self.resuming:
+            raise ValueError("selected steps require an existing refresh run")
+        details = None if self.resuming else self.plan()
         if self.stream not in ("overview", "detail", "both"):
             raise ValueError(f"unknown stream: {self.stream}")
         config_hash = hashlib.sha256(foundation + b"\n" + ingest).hexdigest()
-        lock_keys = refresh_lock_keys(self.start, self.end, self.stream)
+        # Silver views and dbt evidence are shared even for disjoint months.
+        lock_keys = ["bookscope-refresh:build"]
         with connect_database() as conn:
             conn.execute(MIGRATION.read_text(encoding="utf-8"))
             if not acquire_refresh_locks(conn, lock_keys):
@@ -189,8 +232,7 @@ class PipelineRunner:
                     conn.execute("""INSERT INTO ops.pipeline_runs
                         (run_id,operation,status,config_sha256,details)
                         VALUES (%s,'REFRESH','CREATED',%s,%s)""",
-                        (self.run_id, config_hash, json.dumps({"start": self.start,
-                         "end": self.end, "stream": self.stream})))
+                        (self.run_id, config_hash, json.dumps(details)))
                 elif existing[0] != "REFRESH" or existing[1] not in ("FAILED", "CREATED",
                                                                         "EXTRACTING", "RAW_READY",
                                                                         "BRONZE_READY", "SILVER_VALIDATED",
@@ -198,11 +240,14 @@ class PipelineRunner:
                     raise ValueError("run_id can only resume an incomplete/failed refresh")
                 if existing is not None:
                     details = existing[2]
-                    if (details.get("start") != self.start or details.get("end") != self.end
-                            or details.get("stream") != self.stream):
-                        raise ValueError("resume scope differs from the original run")
+                    self._restore(details)
                     if existing[3] != config_hash:
                         raise ValueError("resume config differs from the original run")
+                month_keys = refresh_lock_keys(self.start, self.end, self.stream)
+                if not acquire_refresh_locks(conn, month_keys):
+                    raise ValueError("another refresh holds this period/stream scope")
+                lock_keys.extend(month_keys)
+                emit({"event": "period_resolved", "run_id": self.run_id, **details})
                 conn.execute("""UPDATE ops.pipeline_runs SET status='EXTRACTING',
                     finished_at=NULL,details=details - 'error' WHERE run_id=%s""",
                              (self.run_id,))
@@ -215,6 +260,15 @@ class PipelineRunner:
                         emit({"event": "step_skipped", "run_id": self.run_id,
                               "step": name, "reason": "already_succeeded"})
                         continue
+                    if name == "gold":
+                        dq = conn.execute("""SELECT result_json FROM ops.pipeline_run_steps
+                            WHERE run_id=%s AND step_name='data_quality' AND status='SUCCEEDED'""",
+                            (self.run_id,)).fetchone()
+                        ids = [r["run_id"] for r in dq[0]["records"]
+                               if isinstance(r, dict) and r.get("gate") == "PASS"]
+                        if len(ids) != 1:
+                            raise ValueError("expected one passing DQ run for Gold")
+                        self.dq_run_id = ids[0]
                     conn.execute("""INSERT INTO ops.pipeline_run_steps
                         (run_id,step_name,status,started_at)
                         VALUES (%s,%s,'RUNNING',now()) ON CONFLICT (run_id,step_name)
@@ -264,4 +318,4 @@ class PipelineRunner:
         final_status = "PUBLISHED" if "publish" in self.requested else "PARTIAL"
         return {"run_id": self.run_id, "status": final_status,
                 "steps": self.requested, "start": self.start, "end": self.end,
-                "stream": self.stream}
+                "stream": self.stream, "detail_scope": self.detail_scope}

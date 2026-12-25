@@ -1,12 +1,9 @@
 # Analytics Evaluation
 
 `modules.analytics_evaluation` đánh giá Review Priority List trên cohort
-`SELECTED_DETAIL` theo mục 9.3, 11 và 13 của [BookScope.pdf](BookScope.pdf).
+`SELECTED_DETAIL` của [Decision Support](decision_support.md).
 Mỗi báo cáo gắn với bộ phiên bản Gold, Trend, Incident, Decision Support
 và một `evaluation_version`.
-
-Xem [biên bản nghiệm thu ngày 11/12/2026](evaluation_acceptance_2026-12-11.md)
-để đối chiếu tiêu chí, phiên bản dữ liệu và kết quả kiểm thử.
 
 ## Thiết kế backtest
 
@@ -87,72 +84,28 @@ Fixture dbt chạy quy tắc phân loại Silver trên các dòng tốt/xấu g�
 Fixture PostgreSQL kiểm tra DQ chặn Gold và Decision từ chối đầu vào chưa
 công bố. Mọi thao tác thử trên gate được rollback.
 
-Ngày 11/12/2026, module đạt 8/8 kiểm thử. Chạy chung Trend, Incident,
-Decision Support và Analytics Evaluation đạt 43/43 với PostgreSQL. Fixture
-dbt đạt 1/1. Bộ kiểm thử mặc định đạt 57 kiểm thử và bỏ qua 54 kiểm thử
-tích hợp theo cấu hình mặc định.
+## Kết quả MVP ngày 25/12/2026
 
-## Kết quả trên dữ liệu Seattle Public Library ngày 11/12/2026
+Báo cáo `evaluation_v1_2026_12_11` của [bản công bố MVP](mvp_validation.md) dùng 75.000 dòng từ `ds.decision_scores`. Bộ dữ liệu có **225 nhóm** gồm 25 tháng đánh giá × 3 định dạng có dữ liệu × 3 chế độ. Trong đó, 22 tháng có đủ ba tháng tiếp theo trên lịch. Ba tháng cuối chưa có cửa sổ kết quả đầy đủ.
 
-Lần chạy lúc 21:06 giờ Việt Nam ghi báo cáo `evaluation_v1_2026_12_11` cho
-`decision_v1_2026_12_10`, Trend `trend_v3_2026_12_09` và Incident
-`incident_v4_2026_12_10`. Gold data version là
-`054b82c4b0f5be802d27f72d6537e480ba09aadef824206e6def46a3ee801fee`.
-SHA-256 của báo cáo là
-`534142cc322e1d92fb159d92afaa87383b8b09d4986d23bf57b474fabc1b05cf`.
-`validate` khớp checksum, `replay` trả `REPRODUCED` và chạy lại trả `REUSED`.
-Đối chiếu SQL độc lập bằng `ROW_NUMBER()` để dựng Top-20 và cửa sổ ba tháng
-tương lai để tính nhãn. Cả 450 tổ hợp nhóm × phương pháp khớp danh sách
-Top-20, số dòng có nhãn và số nhãn tiếp diễn.
+### So sánh trên cùng tập nhóm
 
-Từ 75.000 dòng Decision, báo cáo tạo 150 nhóm tháng × định dạng × chế độ.
-Có 25 kỳ chọn ứng viên từ 12/2023 đến 12/2025, trong đó 22 kỳ có đủ ba tháng
-trên lịch để quan sát kết quả. Ba tháng cuối vẫn có danh sách Top-K theo
-lịch sử khi đủ ứng viên, với nhãn kết quả để trống.
+Chỉ so sánh khi cả điểm tổng hợp và phương pháp đối chiếu đều có đủ 20 nhãn. Chênh lệch trong bảng là trung bình Precision@20 của điểm tổng hợp trừ Precision@20 của phương pháp đối chiếu trên cùng nhóm.
 
-### Baseline và coverage
-
-| Chế độ | Baseline | Nhóm đủ nhãn cho cả hai | Chênh lệch Precision@20 của composite | Thắng / hòa / thua |
+| Chế độ | Đối chiếu | Nhóm đủ nhãn | Chênh lệch (điểm phần trăm) | Thắng / hòa / thua |
 | --- | --- | ---: | ---: | ---: |
-| `FLAGGED` | Volume | 18 | +4,44 điểm % | 10 / 3 / 5 |
-| `FLAGGED` | Growth | 12 | +3,75 điểm % | 7 / 2 / 3 |
-| `RAW` | Volume | 32 | +4,06 điểm % | 17 / 5 / 10 |
-| `RAW` | Growth | 19 | +3,95 điểm % | 11 / 2 / 6 |
-| `EXCLUDED` | Volume | 18 | +4,44 điểm % | 10 / 3 / 5 |
-| `EXCLUDED` | Growth | 12 | +3,75 điểm % | 7 / 2 / 3 |
+| `FLAGGED` | Lượt mượn | 26 | +3,46 | 15 / 6 / 5 |
+| `FLAGGED` | Tăng trưởng | 12 | 0,00 | 6 / 1 / 5 |
+| `RAW` | Lượt mượn | 39 | +4,10 | 23 / 7 / 9 |
+| `RAW` | Tăng trưởng | 19 | +3,95 | 10 / 2 / 7 |
+| `EXCLUDED` | Lượt mượn | 26 | +3,46 | 15 / 6 / 5 |
+| `EXCLUDED` | Tăng trưởng | 12 | 0,00 | 6 / 1 / 5 |
 
-Trong các nhóm `FLAGGED` có thể so trực tiếp, Precision@20 là 26,94% so với
-22,50% của volume và 35,00% so với 31,25% của growth. Hai phép so có tập kỳ
-đủ nhãn khác nhau. So riêng với growth, composite cao hơn 6,88 điểm % ở
-`EBOOK` trên 8 nhóm và thấp hơn 2,50 điểm % ở `PRINT_BOOK` trên 4 nhóm.
+Trong 75 nhóm `FLAGGED`, 16 nhóm thiếu ứng viên. Điểm tổng hợp chọn 1.180 lượt bản ghi trong 59 nhóm còn lại. Có 796 lượt có nhãn, trong đó 317 đạt tiêu chí tiếp diễn. Trong 384 lượt thiếu nhãn, 180 nằm ngoài cửa sổ kết quả, 120 gặp kỳ sự cố và 84 thiếu quan sát.
 
-Composite ở `FLAGGED` chọn 680 lượt bản ghi, có nhãn cho 434 lượt. Có
-246 lượt thiếu nhãn (36,18%), gồm 120 do kỳ kết quả chạm incident, 120 do
-nằm ngoài kỳ dữ liệu và 6 do thiếu quan sát. Có thêm 16 nhóm tháng × định
-dạng thiếu ứng viên do cửa sổ chấm điểm chạm incident. Các kỳ dùng cửa sổ
-liền kề có thể chia sẻ tháng quan sát. Các chênh lệch là kết quả mô tả của
-cohort, chưa có kiểm định suy rộng.
+### Độ nhạy của kết quả
 
-Tháng 02/2025 trên `EBOOK`, composite có 9/20 nhãn tiếp diễn so với 4/20
-của growth. Một ứng viên chỉ composite chọn và tiếp diễn là *The Handmaid's
-Tale*. Tháng 01/2025 trên cùng định dạng, composite có 3/20 so với 9/20 của
-growth. *The Song of Achilles* là một ứng viên tiếp diễn chỉ growth chọn
-trong kỳ đó. Báo cáo JSON lưu khóa bản ghi để truy xuất các trường hợp này.
+- Trên 59 nhóm `FLAGGED` có đủ ứng viên, Jaccard trung bình giữa Top 20 đã công bố và Top 20 sau khi tăng trọng số lần lượt là 0,750 cho lượt mượn, 0,481 cho tăng trưởng và 0,610 cho độ ổn định.
+- Trong các kỳ đánh giá `FLAGGED`, số nhãn `RISING` và `FALLING` cộng lại là 7.053 ở ngưỡng 5%, 6.155 ở ngưỡng 10% và 4.170 ở ngưỡng 20%.
 
-### Độ nhạy và DQ robustness
-
-- Trong 34 nhóm `FLAGGED` có Top-20, Jaccard trung bình so với điểm công bố
-  là 0,650 khi tăng trọng số volume, 0,369 khi tăng trọng số growth và 0,574
-  khi tăng trọng số stability. Tỷ lệ đổi hạng trung bình tương ứng là
-  96,60%, 97,95% và 97,80% trên toàn bộ bản ghi xếp hạng chung.
-- Khi đổi ngưỡng trend `FLAGGED` từ 10% xuống 5%, tổng cảnh báo
-  `RISING`/`FALLING` tăng từ 5.063 lên 5.477. Khi tăng lên 20%, số cảnh báo
-  giảm còn 3.725.
-- So với `FLAGGED`, `RAW` có Top-20 ở 16 nhóm mà chế độ mặc định thiếu ứng
-  viên và trùng Top-20 ở 34 nhóm còn lại. `EXCLUDED` trùng Top-20 ở 34 nhóm
-  có thể xếp và cùng thiếu ứng viên ở 16 nhóm.
-- Fixture dbt bắt đúng cả 6 dòng lỗi, giữ đúng 2 dòng đối chứng sạch
-  (precision 6/6, recall 6/6, 0 dương tính giả). Nhóm lỗi gồm lượt mượn âm,
-  tháng 13, tràn bigint, mã tài liệu lạ và trùng source ID. Thử nghiệm
-  công bố chặn 1/1 kịch bản DQ `BLOCK` trước khi ghi Gold. Decision từ chối
-  phiên bản Gold chưa được công bố trong cùng kịch bản.
+Các cửa sổ liền kề có thể dùng chung tháng quan sát. Kết quả chỉ mô tả cohort và những nhóm đủ dữ liệu của bản công bố này. Hiệu quả mua sách chưa được đánh giá.

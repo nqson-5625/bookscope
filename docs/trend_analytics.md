@@ -3,7 +3,7 @@
 `modules.trend_analytics` đọc một phiên bản Gold đã `PUBLISHED`, tính nhãn xu hướng
 và bất thường theo tháng, rồi ghi kết quả có `data_version` và `rules_version`.
 Module không gọi API, không thay đổi các bảng Gold và không suy diễn nguyên nhân của
-bất thường. Theo thiết kế trong `BookScope.pdf` mục 8.1–8.4, kết quả giữ riêng hai
+bất thường. Kết quả giữ riêng hai
 scope `ALL_ELIGIBLE_AGG` và `SELECTED_DETAIL`.
 
 ## Chạy từ thư mục gốc
@@ -34,9 +34,11 @@ trả `REUSED`. Nếu code hoặc cấu hình đổi, tăng `rules_version` tron
 | `ops.trend_runs` | `data_version × rules_version` | Hash Gold, config, code, kết quả; status và lỗi |
 
 `book_record_key` là tuple trong cohort, không phải tác phẩm duy nhất. Mỗi tuple
-có lịch 36 tháng; `observed=false` giữ `checkouts=NULL`, khác với số 0 quan sát
-được. Module chặn Gold thiếu tháng/format, grain sai, hoặc book features thiếu
-calendar spine. `ops.current_trend_run` chỉ trỏ tới kết quả thành công của
+có lịch theo kỳ công bố. `observed=false` giữ `checkouts=NULL`, khác với số 0 quan sát
+được. Module chặn tháng không có tổng quan, sai grain hoặc thiếu lịch của bản ghi.
+Định dạng vắng mặt trong tháng được giữ là khoảng trống khi tính cửa sổ thời gian.
+Chỉ các cặp tháng và định dạng có trên nguồn mới có dòng kết quả tổng quan.
+`ops.current_trend_run` chỉ trỏ tới kết quả thành công của
 publication Gold đang hiện hành; hai view `ds.current_*_trends` trả rỗng khi Gold
 đổi phiên bản mà chưa chạy trend tương ứng.
 Trigger PostgreSQL chặn sửa/xóa/chèn thêm dòng của run `SUCCEEDED` và chặn
@@ -69,14 +71,17 @@ tích độ nhạy; trend không tự gán các biến động trong giai đoạ
 Khi kết hợp với dashboard hoặc scoring, luôn hiển thị scope, format, kỳ,
 `data_version`, `rules_version` và trạng thái bằng chứng.
 
-## Kiểm chứng trên publication hiện hành
+## Kết quả MVP ngày 25/12/2026
 
-Với Gold version `054b82c4b0f5be802d27f72d6537e480ba09aadef824206e6def46a3ee801fee`,
-`run` tạo 72 overview rows và 36.000 book rows; `validate` so khớp digest
-`f1336a8fa22af90231d7fc01c9db7c0341cddd59c3c61d154aed3c4d4b87099c`.
-`replay` trả `REPRODUCED`, chạy lại `run` trả `REUSED`. Các test thuần kiểm
-tra tháng thiếu, 0, sáu tháng liên tiếp, baseline chỉ dùng quá khứ, `MAD=0`
-và ngưỡng sai khác tuyệt đối.
+Trên [bản công bố MVP](mvp_validation.md), `trend_v3_2026_12_09` tạo 108 dòng tổng quan và 36.000 dòng khóa sách × tháng. Có 29.692 dòng có quan sát và 6.308 dòng `MISSING`.
 
-[Biên bản nghiệm thu module](trend_acceptance_2026-12-09.md) ghi các kiểm tra
-PostgreSQL, kiểm thử lỗi có chủ đích và giới hạn phạm vi G4.
+| Nhãn xu hướng của cohort | Số dòng |
+| --- | ---: |
+| `RISING` | 3.602 |
+| `FALLING` | 7.200 |
+| `STABLE` | 9.751 |
+| `LOW_VOLUME` | 2.547 |
+| `INSUFFICIENT_HISTORY` | 6.592 |
+| `MISSING` | 6.308 |
+
+Trong cùng bảng `ds.book_trends`, chỉ số bất thường đánh dấu 478 dòng `HIGH` và 1.575 dòng `LOW`. Có 56 dòng `ZERO_MAD`. Nhãn xu hướng và cờ bất thường đo hai khía cạnh khác nhau của cùng chuỗi.

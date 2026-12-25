@@ -14,6 +14,7 @@ from dotenv import load_dotenv
 import psycopg
 from psycopg.types.json import Jsonb
 
+from modules.periods import add_period_args, offline_period
 from modules.bronze_loading import connect_database
 from .checks import evaluate
 from .metrics import selection_sha256
@@ -46,20 +47,23 @@ def _gate_status(conn: psycopg.Connection) -> dict:
 
 
 def _run(conn: psycopg.Connection, args: argparse.Namespace) -> dict:
+    period = offline_period(json.loads(args.foundation_config.read_bytes()), args)
     source_state = read_source_state(conn)
     results, selection, contract_version, mapping_version = evaluate(
-        conn, args.raw_root, args.foundation_config, args.ingestion_config)
+        conn, args.raw_root, args.foundation_config, args.ingestion_config, period)
     record_source_tracking(results, source_state)
     run_id = uuid4()
     blocked = sum(r["status"] == "BLOCK" for r in results)
     warned = sum(r["status"] == "WARN" for r in results)
     status = "BLOCK" if blocked else "PASS"
     config_sha = hashlib.sha256(args.foundation_config.read_bytes() + b"\n"
-                                + args.ingestion_config.read_bytes()).hexdigest()
+                                + args.ingestion_config.read_bytes()
+                                + json.dumps(period.variables(), sort_keys=True).encode()).hexdigest()
     code_hash = hashlib.sha256()
     for source in sorted(Path(__file__).parent.glob("*.py")):
         code_hash.update(source.name.encode("utf-8") + b"\0")
         code_hash.update(source.read_bytes() + b"\0")
+    code_hash.update((ROOT / "src/modules/periods.py").read_bytes())
     code_hash.update(DDL.read_bytes())
     code_sha = code_hash.hexdigest()
     with conn.transaction():
@@ -81,7 +85,7 @@ def _run(conn: psycopg.Connection, args: argparse.Namespace) -> dict:
                   r["stream"], r["month_start"], r["snapshot_id"],
                   r["format_key"], r["expected_value"], r["observed_value"],
                   Jsonb(r["details"])) for i, r in enumerate(results, 1)])
-    return {"run_id": str(run_id), "status": status, "result_count": len(results),
+    return {"run_id": str(run_id), "status": status, "result_count": len(results), **period.variables(),
             "block_count": blocked, "warning_count": warned,
             "selection_sha256": selection_sha256(selection),
             "code_sha256": code_sha, **_gate_status(conn)}
@@ -97,6 +101,7 @@ def main(argv: list[str] | None = None) -> int:
                         default=ROOT / "configs/project_foundation.json")
     parser.add_argument("--ingestion-config", type=Path,
                         default=ROOT / "configs/source_ingestion.json")
+    add_period_args(parser)
     args = parser.parse_args(argv)
     with connect_database() as conn:
         if args.command == "run":

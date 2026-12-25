@@ -9,6 +9,8 @@ import json
 from pathlib import Path
 import re
 
+from modules.periods import DETAIL_SCOPES, FULL, OVERVIEW
+
 from .schema import cohort_key, parse_nonnegative, validate_source_row
 from .storage import read_part_rows
 
@@ -21,8 +23,8 @@ def verify_snapshot(path: Path, *, _allow_writing: bool = False,
     stream_type = manifest["stream"]
     if path.name != f"snapshot={manifest['snapshot_id']}":
         raise ValueError("manifest path does not match snapshot_id")
-    if manifest["scope_id"] != ("ALL_ELIGIBLE_AGG" if stream_type == "monthly_overview"
-                                else "SELECTED_DETAIL" if stream_type == "book_details" else None):
+    if manifest["scope_id"] not in {"monthly_overview": (OVERVIEW,),
+                                    "book_details": DETAIL_SCOPES}.get(stream_type, ()):
         raise ValueError("invalid snapshot stream/scope")
     mapping = manifest.get("book_material_type_map", {})
     count = 0
@@ -92,6 +94,13 @@ def verify_snapshot(path: Path, *, _allow_writing: bool = False,
     if mapping and dict(format_totals) != manifest["format_totals"]:
         raise ValueError("format totals mismatch")
     if stream_type == "book_details":
+        if manifest["scope_id"] == FULL:
+            if (not mapping or cohort_keys is not None
+                    or "cohort_sha256" in manifest or "cohort_path" in manifest
+                    or len(manifest["batches"]) != 1
+                    or manifest["batches"][0]["source_totals"] != {"row_count": count, "checkouts": total}
+                    or any(page["row_count"] != page["stored_rows"] for page in manifest["pages"])):
+                raise ValueError("full detail must retain every eligible source row")
         if (manifest["selected_row_count"] != count
                 or manifest["selected_checkouts"] != total
                 or sum(page["stored_rows"] for page in manifest["pages"]) != count):

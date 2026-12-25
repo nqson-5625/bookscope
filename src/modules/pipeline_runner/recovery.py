@@ -6,6 +6,7 @@ from hashlib import sha256
 import json
 from pathlib import Path
 
+from modules.periods import PeriodScope
 from modules.raw_snapshot import verify_snapshot
 
 
@@ -21,8 +22,13 @@ def validate_publication(conn, version: str) -> dict:
         JOIN ops.data_snapshots s USING(snapshot_id)
         WHERE p.data_version=%s ORDER BY p.snapshot_id""",
         (version,)).fetchall()
-    if len(snapshots) != 72:
-        raise ValueError(f"publication requires 72 pinned snapshots, found {len(snapshots)}")
+    period = PeriodScope.from_selection([
+        {"stream": r[3], "scope_id": r[4], "month_start": r[5]} for r in snapshots])
+    dq = conn.execute("""SELECT stream,details->>'scope_id',month_start,snapshot_id
+        FROM ops.dq_results WHERE run_id=%s AND metric_code='SNAPSHOT_SELECTION'
+        ORDER BY snapshot_id""", (row[3],)).fetchall()
+    if dq != [(r[3], r[4], r[5], r[0]) for r in snapshots]:
+        raise ValueError("publication snapshots do not match the original DQ selection")
     verified = []
     for (snapshot_id, manifest_path, expected_sha, stream, scope_id, month,
          registered_stream, registered_scope, registered_month) in snapshots:
@@ -42,7 +48,7 @@ def validate_publication(conn, version: str) -> dict:
     digest, counts = output_sha256(conn, "gold", version)
     if digest != row[2].strip():
         raise ValueError("published Gold output digest mismatch")
-    return {"data_version": row[0].strip(), "status": row[1],
+    return {**period.variables(), "data_version": row[0].strip(), "status": row[1],
             "current": bool(pointer and pointer[0].strip() == version),
             "dq_run_id": row[3], "output_sha256": digest,
             "snapshot_count": len(verified), "snapshots": verified,

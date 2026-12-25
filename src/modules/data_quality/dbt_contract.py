@@ -9,7 +9,7 @@ REQUIRED_MODELS = frozenset({
 })
 
 REQUIRED_TESTS = frozenset({
-    "accepted_values_format_map_format_key__PRINT_BOOK__EBOOK",
+    "accepted_values_format_map_format_key__PRINT_BOOK__EBOOK__AUDIOBOOK__COMIC",
     "accepted_values_pipeline_gate_status__PASS",
     "not_null_detail_records_checkouts",
     "not_null_detail_records_snapshot_id",

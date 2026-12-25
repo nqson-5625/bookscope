@@ -14,17 +14,17 @@ import psycopg
 
 from modules.bronze_loading import connect_database
 from modules.source_ingestion.audit import audit_range
-from modules.source_ingestion.selection import iter_periods
+from modules.periods import PeriodScope, add_period_args, iter_periods, offline_period
 
 
 ROOT = Path(__file__).resolve().parents[3]
 
 
 def _audit_raw(raw_root: Path, foundation_path: Path,
-               ingestion_path: Path) -> tuple[dict, dict]:
+               ingestion_path: Path, period: PeriodScope) -> tuple[dict, dict]:
     foundation = foundation_path.read_bytes()
     ingestion = ingestion_path.read_bytes()
-    config = json.loads(foundation)
+    config = period.apply(json.loads(foundation))
     config.update(json.loads(ingestion))
     config_sha = hashlib.sha256(foundation + b"\n" + ingestion).hexdigest()
     result = audit_range(raw_root, config, config_sha)
@@ -42,16 +42,17 @@ def _check_registry(conn: psycopg.Connection, audit: dict, config: dict) -> None
         " ) AS rn FROM ops.data_snapshots s"
         " LEFT JOIN bronze.snapshot_load_reconciliation r USING (snapshot_id)"
         " WHERE s.status = 'COMPLETE' AND s.period BETWEEN %s::date AND %s::date"
+        " AND s.scope_id IN ('ALL_ELIGIBLE_AGG', %s)"
         ") SELECT snapshot_id, stream, scope_id, period, mapping_version,"
         " manifest_path, manifest_sha256, ready_for_transform"
         " FROM ranked WHERE rn = 1",
-        (config["period_start"] + "-01", config["period_end"] + "-01"),
+        (config["period_start"] + "-01", config["period_end"] + "-01", config["detail_scope"]),
     ).fetchall()
     selected = {(row[1], row[3].strftime("%Y-%m")): row for row in rows}
     for month in iter_periods(config["period_start"], config["period_end"]):
         for stream, scope, audit_key in (
             ("monthly_overview", "ALL_ELIGIBLE_AGG", "overview_snapshot_id"),
-            ("book_details", "SELECTED_DETAIL", "detail_snapshot_id"),
+            ("book_details", config["detail_scope"], "detail_snapshot_id"),
         ):
             row = selected.get((stream, month))
             if row is None:
@@ -78,6 +79,7 @@ def _status(conn: psycopg.Connection) -> dict:
         " coalesce(sum(rejected_rows), 0), coalesce(sum(warning_rows), 0)"
         " FROM silver.snapshot_quality WHERE contract_version ="
         " (SELECT contract_version FROM silver.pipeline_gate)"
+        " AND snapshot_id IN (SELECT snapshot_id FROM silver.int_snapshot_selection)"
     ).fetchone()
     overview = conn.execute(
         "SELECT count(*), coalesce(sum(checkouts), 0),"
@@ -108,15 +110,20 @@ def main(argv: list[str] | None = None) -> int:
                         default=ROOT / "configs/project_foundation.json")
     parser.add_argument("--ingestion-config", type=Path,
                         default=ROOT / "configs/source_ingestion.json")
+    add_period_args(parser)
     args = parser.parse_args(argv)
     if args.command == "run":
+        period = offline_period(json.loads(args.foundation_config.read_bytes()), args)
         audit, config = _audit_raw(args.raw_root, args.foundation_config,
-                                   args.ingestion_config)
+                                   args.ingestion_config, period)
         with connect_database() as conn:
             _check_registry(conn, audit, config)
         result = subprocess.run(
             [sys.executable, str(ROOT / "scripts/run_dbt.py"), "build",
-             "--exclude", "tag:gold"],
+             "--exclude", "tag:gold", "--vars", json.dumps({
+                 **period.variables(), "silver_mapping_version": config["mapping_version"],
+                 "book_material_type_map": config["book_material_type_map"],
+             })],
             cwd=ROOT, check=False,
         )
         if result.returncode:
@@ -124,7 +131,7 @@ def main(argv: list[str] | None = None) -> int:
         with connect_database() as conn:
             _check_registry(conn, audit, config)
             status = _status(conn)
-        print(json.dumps({"raw_audit": "PASS", **status}, ensure_ascii=False))
+        print(json.dumps({"raw_audit": "PASS", **period.variables(), **status}, ensure_ascii=False))
         return 0 if status["gate"] == "PASS" else 2
     with connect_database() as conn:
         status = _status(conn)

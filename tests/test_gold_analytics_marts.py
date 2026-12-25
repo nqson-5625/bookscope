@@ -64,6 +64,13 @@ class GoldPostgres(unittest.TestCase):
         if row is None:
             raise AssertionError("Gold publication required for integration tests")
         cls.version, cls.digest = row
+        cls.months = [r[0] for r in cls.conn.execute("""SELECT DISTINCT month_start
+            FROM ops.publication_snapshots WHERE data_version=%s ORDER BY month_start""",
+            (cls.version,)).fetchall()]
+        cls.books, cls.stats = cls.conn.execute("""
+            SELECT count(DISTINCT book_record_key),
+                   count(DISTINCT (book_record_key,month_start,format_key))
+            FROM gold.book_source_lineage WHERE data_version=%s""", (cls.version,)).fetchone()
 
     @classmethod
     def tearDownClass(cls):
@@ -78,15 +85,23 @@ class GoldPostgres(unittest.TestCase):
 
     def test_dimensions_identity_and_grain(self):
         c = self.conn
-        self.assertEqual(c.execute("SELECT count(*) FROM gold.dim_month").fetchone()[0], 36)
-        self.assertEqual(c.execute("SELECT count(*) FROM gold.dim_format").fetchone()[0], 2)
-        self.assertEqual(c.execute("SELECT count(*) FROM gold.dim_book_record").fetchone()[0], 1000)
-        self.assertEqual(c.execute("SELECT count(*) FROM gold.monthly_overview WHERE data_version=%s", (self.version,)).fetchone()[0], 72)
-        self.assertEqual(c.execute("SELECT count(*) FROM gold.book_monthly_stats WHERE data_version=%s", (self.version,)).fetchone()[0], 31402)
-        self.assertEqual(c.execute("SELECT count(*) FROM gold.book_monthly_features WHERE data_version=%s", (self.version,)).fetchone()[0], 36000)
+        self.assertTrue(self.months)
+        self.assertEqual(c.execute("""SELECT count(*) FROM gold.dim_month
+            WHERE month_start=ANY(%s)""", (self.months,)).fetchone()[0], len(self.months))
+        self.assertEqual(dict(c.execute("SELECT format_key, material_family FROM gold.dim_format")),
+                         {"EBOOK": "BOOK", "PRINT_BOOK": "BOOK",
+                          "AUDIOBOOK": "AUDIOBOOK", "COMIC": "COMIC"})
+        expected = c.execute("""SELECT count(DISTINCT (month_start,format_key))
+            FROM gold.overview_source_lineage WHERE data_version=%s""", (self.version,)).fetchone()[0]
+        self.assertEqual(c.execute("""SELECT count(*) FROM gold.monthly_overview
+            WHERE data_version=%s""", (self.version,)).fetchone()[0], expected)
+        self.assertEqual(c.execute("""SELECT count(*) FROM gold.book_monthly_stats
+            WHERE data_version=%s""", (self.version,)).fetchone()[0], self.stats)
+        self.assertEqual(c.execute("""SELECT count(*) FROM gold.book_monthly_features
+            WHERE data_version=%s""", (self.version,)).fetchone()[0], self.books * len(self.months))
         self.assertEqual(c.execute("""SELECT count(*) FROM gold.dim_book_record b WHERE
             book_record_key <> encode(sha256(convert_to(jsonb_build_array(
-            'cohort_tuple_v1',title_raw,creator_raw,materialtype_cohort,
+            identity_version,title_raw,creator_raw,materialtype_cohort,
             checkouttype_raw)::text,'UTF8')),'hex')""").fetchone()[0], 0)
         hashes = c.execute("""SELECT
             encode(sha256(convert_to(jsonb_build_array('cohort_tuple_v1','T',NULL,'EBOOK','O')::text,'UTF8')),'hex'),
@@ -102,8 +117,12 @@ class GoldPostgres(unittest.TestCase):
             FROM gold.overview_source_lineage WHERE data_version=%s""", (self.version,)).fetchone()
         detail = c.execute("""SELECT count(*),sum(checkouts)
             FROM gold.book_source_lineage WHERE data_version=%s""", (self.version,)).fetchone()
-        self.assertEqual(overview, (144, 17042420, 5745441))
-        self.assertEqual(detail, (34886, 1495317))
+        source = c.execute("""SELECT p.stream,sum(s.row_count),sum(s.checkouts),sum(s.source_row_count)
+            FROM ops.publication_snapshots p JOIN ops.data_snapshots s USING(snapshot_id)
+            WHERE p.data_version=%s GROUP BY p.stream""", (self.version,)).fetchall()
+        totals = {r[0]: r[1:] for r in source}
+        self.assertEqual(overview, totals["monthly_overview"])
+        self.assertEqual(detail, totals["book_details"][:2])
         self.assertEqual(c.execute("""SELECT count(*) FROM (
             SELECT f.month_start,f.format_key FROM gold.monthly_overview f
             JOIN LATERAL (SELECT sum(checkouts) AS checkouts,sum(source_row_count) AS rows,
@@ -143,17 +162,19 @@ class GoldPostgres(unittest.TestCase):
             FROM gold.book_monthly_stats WHERE data_version=%s
             GROUP BY month_start,format_key""", (self.version,)).fetchall()}
         for fmt, values in series.items():
-            for i, row in enumerate(values):
+            by_index = {r[0].year * 12 + r[0].month: r[2] for r in values}
+            for row in values:
                 month, _, amount, detail, active_count, fmt_share, coverage, mom, yoy, roll, avg, status = row
-                self.assertEqual(active_count, active[(month, fmt)])
+                index = month.year * 12 + month.month
+                self.assertEqual(active_count, active.get((month, fmt), 0))
                 self.assertClose(fmt_share, share(amount, total_by_month[month])[0])
                 self.assertClose(coverage, share(detail_by_month[(month, fmt)], amount)[0])
-                self.assertClose(mom, rate(amount, values[i-1][2] if i else None)[0])
-                self.assertClose(yoy, rate(amount, values[i-12][2] if i >= 12 else None)[0])
-                expected_roll = rolling_three([r[2] for r in values[i-2:i+1]] if i >= 2 else [])
+                self.assertClose(mom, rate(amount, by_index.get(index - 1))[0])
+                self.assertClose(yoy, rate(amount, by_index.get(index - 12))[0])
+                expected_roll = rolling_three([by_index.get(index - n) for n in (2, 1, 0)])
                 self.assertEqual(roll, expected_roll[0])
                 self.assertClose(avg, expected_roll[1])
-                self.assertEqual(status["mom_change"], rate(amount, values[i-1][2] if i else None)[1])
+                self.assertEqual(status["mom_change"], rate(amount, by_index.get(index - 1))[1])
         features = c.execute("""SELECT book_record_key,month_start,observed,checkouts,
             rolling_3m_sum,rolling_3m_avg,mom_change,yoy_change,book_growth_3m,
             metric_status FROM gold.book_monthly_features WHERE data_version=%s
@@ -161,9 +182,9 @@ class GoldPostgres(unittest.TestCase):
         books = defaultdict(list)
         for row in features:
             books[row[0]].append(row)
-        self.assertEqual(len(books), 1000)
+        self.assertEqual(len(books), self.books)
         for values in books.values():
-            self.assertEqual(len(values), 36)
+            self.assertEqual([r[1] for r in values], self.months)
             for i, row in enumerate(values):
                 _, _, observed, amount, roll, avg, mom, yoy, growth, status = row
                 self.assertEqual(observed, amount is not None)
@@ -190,8 +211,8 @@ class GoldPostgres(unittest.TestCase):
                 pin = read_pin(c)
                 save_pin(c, pin)
                 c.execute("""DELETE FROM ops.gold_build_pins WHERE build_id=%s
-                    AND month_start='2023-01-01' AND stream='book_details'""",
-                    (pin.build_id,))
+                    AND month_start=%s AND stream='book_details'""",
+                    (pin.build_id, self.months[0]))
                 with self.assertRaisesRegex(ValueError, "persisted Gold snapshot pin"):
                     recheck_pin(c, pin)
                 raise RollbackFixture()
@@ -248,7 +269,7 @@ class GoldPostgres(unittest.TestCase):
         with self.assertRaises(psycopg.Error):
             with self.conn.transaction():
                 self.conn.execute("""UPDATE gold.monthly_overview SET checkouts=checkouts+1
-                    WHERE data_version=%s AND month_start='2023-01-01'""", (self.version,))
+                    WHERE data_version=%s AND month_start=%s""", (self.version, self.months[0]))
 
     def test_published_dimensions_immutable(self):
         c = self.conn
@@ -258,8 +279,8 @@ class GoldPostgres(unittest.TestCase):
             WHERE data_version=%s LIMIT 1""", (self.version,)).fetchone()[0]
         operations = (
             ("UPDATE gold.dim_month SET year_month=year_month WHERE month_start=%s",
-             ("2023-01-01",)),
-            ("DELETE FROM gold.dim_month WHERE month_start=%s", ("2023-01-01",)),
+             (self.months[0],)),
+            ("DELETE FROM gold.dim_month WHERE month_start=%s", (self.months[0],)),
             ("UPDATE gold.dim_format SET format_label=format_label WHERE format_key=%s",
              ("EBOOK",)),
             ("DELETE FROM gold.dim_format WHERE format_key=%s", ("EBOOK",)),
@@ -275,9 +296,6 @@ class GoldPostgres(unittest.TestCase):
         self.assertEqual(c.execute("""SELECT data_version,output_sha256 FROM
             ops.data_publications WHERE status='PUBLISHED'
             ORDER BY data_version""").fetchall(), before)
-        self.assertEqual(c.execute("SELECT count(*) FROM gold.dim_month").fetchone()[0], 36)
-        self.assertEqual(c.execute("SELECT count(*) FROM gold.dim_format").fetchone()[0], 2)
-        self.assertEqual(c.execute("SELECT count(*) FROM gold.dim_book_record").fetchone()[0], 1000)
         for version, expected_digest in before:
             with self.subTest(data_version=version):
                 self.assertEqual(output_sha256(c, "gold", version)[0],
@@ -289,13 +307,13 @@ class GoldPostgres(unittest.TestCase):
         key = c.execute("""SELECT encode(sha256(convert_to(jsonb_build_array(
             'cohort_tuple_v1',%s::text,NULL,'EBOOK','OverDrive')::text,'UTF8')),'hex')""",
             (title,)).fetchone()[0]
-        cohort_sha = c.execute("""SELECT cohort_sha256 FROM ops.data_publications
-            WHERE data_version=%s""", (self.version,)).fetchone()[0]
+        cohort_sha = sha256(title.encode()).hexdigest()
         with self.assertRaises(RollbackFixture):
             with c.transaction():
                 c.execute("""INSERT INTO gold.dim_month
                     (month_start,year_number,month_number,year_month)
-                    VALUES ('2026-01-01',2026,1,'2026-01')""")
+                    SELECT m,extract(year FROM m),extract(month FROM m),to_char(m,'YYYY-MM')
+                    FROM (SELECT (max(month_start)+interval '1 month')::date AS m FROM gold.dim_month) q""")
                 c.execute("""INSERT INTO gold.dim_book_record
                     (book_record_key,identity_version,title_raw,creator_raw,
                      materialtype_cohort,checkouttype_raw,format_key,
@@ -309,7 +327,7 @@ class GoldPostgres(unittest.TestCase):
                     WHERE book_record_key=%s""", (key,)).fetchone()[0],
                     title + " updated")
                 c.execute("DELETE FROM gold.dim_book_record WHERE book_record_key=%s", (key,))
-                c.execute("DELETE FROM gold.dim_month WHERE month_start='2026-01-01'")
+                c.execute("DELETE FROM gold.dim_month WHERE month_start=(SELECT max(month_start) FROM gold.dim_month)")
                 raise RollbackFixture()
         self.assertEqual(c.execute("SELECT count(*) FROM gold.dim_book_record WHERE book_record_key=%s",
                                    (key,)).fetchone()[0], 0)
@@ -381,10 +399,17 @@ class GoldPostgres(unittest.TestCase):
                 schema = "gold_fixture_" + pin.build_id.hex
                 c.execute(sql.SQL("CREATE SCHEMA {}").format(sql.Identifier(schema)))
                 for name in MODELS:
-                    tail = sql.SQL(" WHERE data_version=%s") if name in VERSIONED_MODELS else sql.SQL("")
+                    if name == "dim_month":
+                        tail = sql.SQL(" WHERE month_start IN (SELECT month_start "
+                                       "FROM ops.publication_snapshots WHERE data_version=%s)")
+                    elif name == "dim_book_record":
+                        tail = sql.SQL(" WHERE book_record_key IN (SELECT book_record_key "
+                                       "FROM gold.book_source_lineage WHERE data_version=%s)")
+                    else:
+                        tail = sql.SQL(" WHERE data_version=%s") if name in VERSIONED_MODELS else sql.SQL("")
                     query = sql.SQL("CREATE TABLE {}.{} AS SELECT * FROM gold.{}").format(
                         sql.Identifier(schema), sql.Identifier(name), sql.Identifier(name)) + tail
-                    c.execute(query, (self.version,) if name in VERSIONED_MODELS else ())
+                    c.execute(query, () if name == "dim_format" else (self.version,))
                 output_hash, _ = output_sha256(c, schema)
                 self.assertEqual(output_hash, self.digest)
                 for failpoint in ("after_storage", "before_pointer"):

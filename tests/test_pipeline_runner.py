@@ -63,7 +63,7 @@ class PipelineRetryTests(unittest.TestCase):
         validate.assert_called_once_with(conn, "a" * 64)
 
     def test_refresh_scope_is_checked_before_database_access(self):
-        outside = PipelineRunner(start="2022-12", end="2023-01")
+        outside = PipelineRunner(start="2005-03", end="2023-01")
         with patch("modules.pipeline_runner.runner.connect_database") as connect:
             with self.assertRaisesRegex(ValueError, "outside configured range"):
                 outside.run()

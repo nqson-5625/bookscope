@@ -11,6 +11,7 @@ import sys
 from dotenv import load_dotenv
 import psycopg
 
+from modules.book_formats import FORMATS
 from modules.bronze_loading import connect_database
 from .store import CONFIG, ROOT, compare, migrate, replay, run, status, validate
 
@@ -34,7 +35,7 @@ def main(argv: list[str] | None = None) -> int:
     sensitivity = commands.add_parser("compare", help="Inspect one monthly format scenario")
     sensitivity.add_argument("--month", required=True, help="YYYY-MM")
     sensitivity.add_argument("--format", dest="format_key", required=True,
-                             choices=("EBOOK", "PRINT_BOOK"))
+                             choices=sorted(FORMATS))
     sensitivity.add_argument("--mode", default="FLAGGED",
                              choices=("RAW", "FLAGGED", "EXCLUDED"))
     args = parser.parse_args(argv)

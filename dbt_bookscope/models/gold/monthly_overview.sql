@@ -20,12 +20,14 @@ with aggregated as (
          sum(a.checkouts::numeric) over (partition by a.month_start) as monthly_total,
          lag(a.checkouts) over w as previous_checkouts,
          lag(a.month_start) over w as previous_month,
-         lag(a.checkouts, 12) over w as year_previous_checkouts,
-         lag(a.month_start, 12) over w as year_previous_month,
+         y.checkouts as year_previous_checkouts,
+         y.month_start as year_previous_month,
          lag(a.month_start, 2) over w as two_months_before,
          count(*) over (partition by a.format_key order by a.month_start rows between 2 preceding and current row) as rolling_count,
          sum(a.checkouts::numeric) over (partition by a.format_key order by a.month_start rows between 2 preceding and current row) as rolling_total
   from aggregated a left join detail d using (month_start, format_key)
+  left join aggregated y on y.format_key = a.format_key
+    and y.month_start = (a.month_start - interval '12 months')::date
   window w as (partition by a.format_key order by a.month_start)
 ), calculated as (
   select j.*,

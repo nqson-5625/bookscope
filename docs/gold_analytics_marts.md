@@ -1,17 +1,12 @@
 # Gold Analytics Marts — vận hành và publication
 
-Module triển khai tám dbt models, một dbt unit test, 31 dbt data tests và
-Python runner. Phạm vi hiện hành: 36 tháng 01/2023–12/2025, hai stream với
-72 snapshot đã DQ phê duyệt. [Gold Contract](gold_contract.md) quy định grain,
-identity và chính sách version; [G3](gold_g3_acceptance_2026-11-04.md) ghi
-kết quả nghiệm thu ban đầu. Bằng chứng sửa Dimension và build đồng thời ở
-[Gold integrity acceptance](gold_integrity_2026-11-06.md).
+Mỗi tháng trong [phạm vi của run](stage1_period_scope.md) có hai snapshot đã qua DQ. [Gold Contract](gold_contract.md) quy định khóa, quan hệ và phiên bản. Xem [kế hoạch kiểm thử](gold_test_plan.md) và [kết quả MVP](mvp_validation.md).
 
 ## Chạy từ thư mục gốc repo
 
 Yêu cầu PostgreSQL đang hoạt động, `.env` có `BOOKSCOPE_DB_PASSWORD`, dbt và
 Python dependencies từ `requirements.txt`. Trước Gold, chạy Silver và DQ khi
-nguồn đã thay đổi. DQ gate phải PASS 72/72, 0 BLOCK, source state khớp.
+nguồn đã thay đổi. DQ phải PASS toàn bộ tháng và scope, 0 BLOCK, trạng thái nguồn khớp.
 
 ```powershell
 $env:PYTHONPATH = 'src'
@@ -21,8 +16,8 @@ $env:PYTHONPATH = 'src'
 .\.venv\Scripts\python.exe -B -m modules.gold_analytics_marts replay
 ```
 
-`migrate` có thể chạy lại. `build` pin 72 snapshot và DQ run trong
-`ops.gold_builds`/`ops.gold_build_pins`, xác minh 72 manifest cùng cohort hash,
+`migrate` có thể chạy lại. `build` chốt hai snapshot mỗi tháng và DQ run trong
+`ops.gold_builds`/`ops.gold_build_pins`, xác minh mọi manifest và kiểm tra hash cohort khi dùng `SELECTED_DETAIL`,
 chạy dbt trong `gold_stage_<build_id>`, kiểm tra đủ danh tính 8 model, 31 data
 tests và 1 unit test, đối soát lại với hai view Silver DQ-approved, rồi tính
 output digest. Trong transaction, runner khóa revision nguồn/DQ run, kiểm tra
@@ -38,8 +33,8 @@ theo thứ tự, tránh hai dbt Gold tiến trình cùng dùng RAM trên máy 8 
 Artifact được giữ để tra cứu; thư mục này được Git bỏ qua.
 
 Ba Dimension được bảo vệ bằng trigger: UPDATE/DELETE dòng đã được version
-PUBLISHED dùng sẽ thất bại. Có thể INSERT dòng mới hợp lệ; `dim_format` chỉ
-chấp nhận `EBOOK` và `PRINT_BOOK` nên không có mã thứ ba hợp lệ theo contract.
+PUBLISHED dùng sẽ thất bại. Bảng `dim_format` chứa [4 định dạng và 3 nhóm](material_type_review.md).
+Lệnh `build` áp dụng [migration định dạng](../sql/migrations/002_book_formats.sql) và yêu cầu Silver, DQ cùng sử dụng mapping hiện hành.
 
 `replay` thực hiện lại toàn bộ build và yêu cầu nhận `REUSED` với cùng
 `data_version` đang công bố; không đổi con trỏ hoặc nhân đôi hàng. Khi logic
@@ -68,8 +63,7 @@ FROM ops.gold_builds ORDER BY started_at DESC;
 
 `gold.current_*` có ba view cho Overview, Book Monthly Stats và Features.
 Lineage và snapshot pin truy vấn theo `data_version` để tái lập bản đã công bố.
-`book_record_key` là khóa tuple cohort, không phải tác phẩm hoặc ấn bản thư
-mục. `metric_status` JSONB ghi trạng thái riêng cho từng KPI; tháng không có
+`book_record_key` nhận diện bộ thuộc tính của dòng sách trong phạm vi chi tiết. Một tác phẩm có thể có nhiều khóa. `metric_status` JSONB ghi trạng thái riêng cho từng KPI; tháng không có
 dòng Detail mang `observed=false`, `checkouts=NULL` trong Features.
 
 ## Kiểm thử

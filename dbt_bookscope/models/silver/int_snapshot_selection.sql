@@ -3,13 +3,13 @@
 with expected as (
   select periods.month_start::date as month_start, streams.stream, streams.scope_id
   from generate_series(
-    '{{ var("silver_period_start") }}'::date,
-    '{{ var("silver_period_end") }}'::date,
+    {{ period_date('start') }},
+    {{ period_date('end') }},
     interval '1 month'
   ) as periods(month_start)
   cross join (values
     ('monthly_overview', 'ALL_ELIGIBLE_AGG'),
-    ('book_details', 'SELECTED_DETAIL')
+    ('book_details', '{{ var("detail_scope", "SELECTED_DETAIL") }}')
   ) as streams(stream, scope_id)
 ), ranked as (
   select s.*, row_number() over (

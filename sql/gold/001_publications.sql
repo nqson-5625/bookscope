@@ -24,14 +24,14 @@ ALTER TABLE ops.gold_builds ADD COLUMN IF NOT EXISTS validation_results jsonb;
 CREATE TABLE IF NOT EXISTS ops.gold_build_pins (
     build_id uuid NOT NULL REFERENCES ops.gold_builds(build_id),
     stream text NOT NULL CHECK (stream IN ('monthly_overview', 'book_details')),
-    scope_id text NOT NULL CHECK (scope_id IN ('ALL_ELIGIBLE_AGG', 'SELECTED_DETAIL')),
+    scope_id text NOT NULL CHECK (scope_id IN ('ALL_ELIGIBLE_AGG', 'SELECTED_DETAIL', 'ALL_ELIGIBLE_DETAIL')),
     month_start date NOT NULL CHECK (extract(day FROM month_start) = 1),
     snapshot_id text NOT NULL REFERENCES ops.data_snapshots(snapshot_id),
     manifest_sha256 char(64) NOT NULL CHECK (manifest_sha256 ~ '^[0-9a-f]{64}$'),
     PRIMARY KEY (build_id, stream, scope_id, month_start),
     UNIQUE (build_id, snapshot_id),
     CHECK ((stream = 'monthly_overview' AND scope_id = 'ALL_ELIGIBLE_AGG')
-        OR (stream = 'book_details' AND scope_id = 'SELECTED_DETAIL'))
+        OR (stream = 'book_details' AND scope_id IN ('SELECTED_DETAIL', 'ALL_ELIGIBLE_DETAIL')))
 );
 
 CREATE TABLE IF NOT EXISTS ops.data_publications (
@@ -39,7 +39,7 @@ CREATE TABLE IF NOT EXISTS ops.data_publications (
     status text NOT NULL CHECK (status IN ('STAGED', 'PUBLISHED')),
     dq_run_id uuid NOT NULL REFERENCES ops.dq_runs(run_id),
     selection_sha256 char(64) NOT NULL CHECK (selection_sha256 ~ '^[0-9a-f]{64}$'),
-    cohort_sha256 char(64) NOT NULL CHECK (cohort_sha256 ~ '^[0-9a-f]{64}$'),
+    cohort_sha256 char(64) CHECK (cohort_sha256 ~ '^[0-9a-f]{64}$'),
     silver_contract_version text NOT NULL,
     mapping_version text NOT NULL,
     dq_version text NOT NULL,
@@ -48,6 +48,8 @@ CREATE TABLE IF NOT EXISTS ops.data_publications (
     dq_source_state jsonb NOT NULL,
     gold_contract_version text NOT NULL,
     identity_version text NOT NULL,
+    CONSTRAINT cohort_identity_check CHECK (
+        (identity_version = 'eligible_tuple_v1') = (cohort_sha256 IS NULL)),
     code_sha256 char(64) NOT NULL CHECK (code_sha256 ~ '^[0-9a-f]{64}$'),
     output_sha256 char(64) NOT NULL CHECK (output_sha256 ~ '^[0-9a-f]{64}$'),
     created_at timestamptz NOT NULL DEFAULT now(),
@@ -74,7 +76,7 @@ CREATE TABLE IF NOT EXISTS ops.publication_snapshots (
     UNIQUE (data_version, stream, scope_id, month_start, snapshot_id),
     UNIQUE (data_version, scope_id, month_start, snapshot_id),
     CHECK ((stream = 'monthly_overview' AND scope_id = 'ALL_ELIGIBLE_AGG')
-        OR (stream = 'book_details' AND scope_id = 'SELECTED_DETAIL'))
+        OR (stream = 'book_details' AND scope_id IN ('SELECTED_DETAIL', 'ALL_ELIGIBLE_DETAIL')))
 );
 
 CREATE TABLE IF NOT EXISTS ops.current_publication (
@@ -93,19 +95,23 @@ CREATE TABLE IF NOT EXISTS gold.dim_month (
 );
 
 CREATE TABLE IF NOT EXISTS gold.dim_format (
-    format_key text PRIMARY KEY CHECK (format_key IN ('EBOOK', 'PRINT_BOOK')),
-    format_label text NOT NULL
+    format_key text PRIMARY KEY CHECK (format_key IN ('EBOOK', 'PRINT_BOOK', 'AUDIOBOOK', 'COMIC')),
+    format_label text NOT NULL,
+    material_family text NOT NULL CHECK (
+        material_family = CASE WHEN format_key IN ('EBOOK','PRINT_BOOK') THEN 'BOOK' ELSE format_key END)
 );
 
 CREATE TABLE IF NOT EXISTS gold.dim_book_record (
     book_record_key char(64) PRIMARY KEY CHECK (book_record_key ~ '^[0-9a-f]{64}$'),
     identity_version text NOT NULL,
+    CONSTRAINT cohort_identity_check CHECK (
+        (identity_version = 'eligible_tuple_v1') = (cohort_sha256 IS NULL)),
     title_raw text NOT NULL,
     creator_raw text,
     materialtype_cohort text NOT NULL,
     checkouttype_raw text NOT NULL,
     format_key text NOT NULL REFERENCES gold.dim_format(format_key),
-    cohort_sha256 char(64) NOT NULL CHECK (cohort_sha256 ~ '^[0-9a-f]{64}$'),
+    cohort_sha256 char(64) CHECK (cohort_sha256 ~ '^[0-9a-f]{64}$'),
     title_display text NOT NULL,
     UNIQUE NULLS NOT DISTINCT (identity_version, title_raw, creator_raw,
         materialtype_cohort, checkouttype_raw)
@@ -138,7 +144,7 @@ CREATE TABLE IF NOT EXISTS gold.monthly_overview (
 
 CREATE TABLE IF NOT EXISTS gold.book_monthly_stats (
     data_version char(64) NOT NULL REFERENCES ops.data_publications(data_version),
-    scope_id text NOT NULL DEFAULT 'SELECTED_DETAIL' CHECK (scope_id = 'SELECTED_DETAIL'),
+    scope_id text NOT NULL DEFAULT 'SELECTED_DETAIL' CHECK (scope_id IN ('SELECTED_DETAIL', 'ALL_ELIGIBLE_DETAIL')),
     book_record_key char(64) NOT NULL REFERENCES gold.dim_book_record(book_record_key),
     month_start date NOT NULL REFERENCES gold.dim_month(month_start),
     format_key text NOT NULL REFERENCES gold.dim_format(format_key),
@@ -187,7 +193,7 @@ CREATE TABLE IF NOT EXISTS gold.book_source_lineage (
     data_version char(64) NOT NULL,
     snapshot_id text NOT NULL,
     source_row_number bigint NOT NULL,
-    scope_id text NOT NULL CHECK (scope_id = 'SELECTED_DETAIL'),
+    scope_id text NOT NULL CHECK (scope_id IN ('SELECTED_DETAIL', 'ALL_ELIGIBLE_DETAIL')),
     month_start date NOT NULL,
     format_key text NOT NULL,
     book_record_key char(64) NOT NULL,

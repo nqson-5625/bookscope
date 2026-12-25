@@ -11,19 +11,24 @@ import time
 from dotenv import load_dotenv
 import psycopg
 
+from modules.periods import PeriodScope, add_period_args
+from modules.scope_migration import migrate_scopes
 from modules.bronze_loading import connect_database
 from .dbt import artifact_dir, create_stage, drop_stage, run_dbt, stage_schema
 from .digest import code_sha256, data_version, output_sha256
 from .gate import read_pin, save_pin
-from .paths import (BUILD_LOCK_ID, GOLD_DATA_TEST_IDS_SHA256,
+from .paths import (BUILD_LOCK_ID, FORMAT_MIGRATION, GOLD_DATA_TEST_IDS_SHA256,
                     GOLD_UNIT_TEST_IDS, MIGRATION, MODELS, ROOT)
 from .publish import mark_failed, mark_tested, publish
 from .validation import validate_stage
 
 
-def migrate(conn: psycopg.Connection) -> None:
+def migrate(conn: psycopg.Connection, *, initialize: bool = True) -> None:
     with conn.transaction():
-        conn.execute(MIGRATION.read_text(encoding="utf-8"))
+        if initialize:
+            conn.execute(MIGRATION.read_text(encoding="utf-8"))
+        migrate_scopes(conn)
+        conn.execute(FORMAT_MIGRATION.read_text(encoding="utf-8"))
 
 
 def _dbt_evidence(pin) -> dict:
@@ -92,11 +97,13 @@ def _status(conn: psycopg.Connection) -> dict:
             "published_versions": versions}
 
 
-def _build_locked(conn: psycopg.Connection, replay: bool) -> dict:
+def _build_locked(conn: psycopg.Connection, replay: bool, expected=None, dq_run_id=None) -> dict:
+    initialize = conn.execute("SELECT to_regclass('ops.gold_builds')").fetchone()[0] is None
+    migrate(conn, initialize=initialize)
     previous = _status(conn)["current_publication"]
     if replay and previous is None:
         raise ValueError("no published Gold version to replay")
-    pin = read_pin(conn)
+    pin = read_pin(conn, expected, dq_run_id)
     save_pin(conn, pin)
     started = time.monotonic()
     stage = None
@@ -117,7 +124,7 @@ def _build_locked(conn: psycopg.Connection, replay: bool) -> dict:
         outcome = publish(conn, pin, stage, version, code_hash, output_hash)
         if replay and (outcome != "REUSED" or version != previous["data_version"]):
             raise ValueError("replay did not reproduce the current publication")
-        return {"build_id": str(pin.build_id), "outcome": outcome,
+        return {**pin.period.variables(), "build_id": str(pin.build_id), "outcome": outcome,
                 "data_version": version, "output_sha256": output_hash,
                 "selection_sha256": pin.selection_sha256,
                 "dq_run_id": str(pin.dq_run_id), "counts": counts,
@@ -136,11 +143,11 @@ def _build_locked(conn: psycopg.Connection, replay: bool) -> dict:
             drop_stage(conn, pin)
 
 
-def _build(conn: psycopg.Connection, replay: bool) -> dict:
+def _build(conn: psycopg.Connection, replay: bool, expected=None, dq_run_id=None) -> dict:
     """Serialize Gold builds so two dbt processes cannot contend for RAM."""
     conn.execute("SELECT pg_advisory_lock(%s)", (BUILD_LOCK_ID,))
     try:
-        return _build_locked(conn, replay)
+        return _build_locked(conn, replay, expected, dq_run_id)
     finally:
         conn.execute("SELECT pg_advisory_unlock(%s)", (BUILD_LOCK_ID,))
 
@@ -149,7 +156,14 @@ def main(argv: list[str] | None = None) -> int:
     load_dotenv(ROOT / ".env")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=("migrate", "build", "replay", "status"))
+    add_period_args(parser)
+    parser.add_argument("--dq-run-id")
     args = parser.parse_args(argv)
+    expected = None
+    if args.start or args.end or args.detail_scope:
+        if not all((args.start, args.end, args.detail_scope)) or args.command != "build":
+            parser.error("build requires --start, --end and --detail-scope together")
+        expected = PeriodScope(args.start, args.end, args.detail_scope)
     with connect_database() as conn:
         if args.command == "migrate":
             migrate(conn)
@@ -157,7 +171,7 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "status":
             report = _status(conn)
         else:
-            report = _build(conn, args.command == "replay")
+            report = _build(conn, args.command == "replay", expected, args.dq_run_id)
     print(json.dumps(report, ensure_ascii=False, default=str))
     return 0
 

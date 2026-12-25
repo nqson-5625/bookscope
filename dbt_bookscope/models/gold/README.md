@@ -1,8 +1,9 @@
 # Gold dbt models
 
 Tám model dựng dimension, fact, feature và lineage từ hai view
-`silver.dq_approved_*` đã DQ duyệt. `ops.gold_build_pins` cố định đúng 72
-snapshot cho mỗi build. Các dependency nội bộ dùng `ref()`. Schema tests ở
+`silver.dq_approved_*` đã DQ duyệt. `ops.gold_build_pins` lưu hai snapshot
+mỗi tháng trong lịch đã chốt của build. Một snapshot cho tổng quan, một cho
+chi tiết theo scope đã chọn. Các dependency nội bộ dùng `ref()`. Schema tests ở
 `schema.yml`; singular tests ở `tests/gold/`.
 
 Trong local `dev`, macro đưa Gold vào schema staging riêng

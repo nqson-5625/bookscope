@@ -38,7 +38,7 @@ models:
           - not_null
           - accepted_values:
               arguments:
-                values: ['EBOOK', 'PRINT_BOOK']
+                values: ['EBOOK', 'PRINT_BOOK', 'AUDIOBOOK', 'COMIC']
   - name: book_monthly_stats
     columns:
       - name: book_record_key

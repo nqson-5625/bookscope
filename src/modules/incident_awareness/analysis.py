@@ -7,11 +7,11 @@ from datetime import date
 from decimal import Decimal, ROUND_HALF_EVEN
 from urllib.parse import urlparse
 
+from modules.book_formats import FORMATS
 from modules.trend_analytics.analysis import SeriesPolicy, analyze_series
 
 
 SCALE = Decimal("0.000001")
-FORMATS = {"EBOOK", "PRINT_BOOK"}
 
 
 @dataclass(frozen=True)

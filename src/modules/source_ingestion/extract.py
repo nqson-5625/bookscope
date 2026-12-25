@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from modules.periods import SELECTED
 from modules.raw_snapshot.storage import (complete_snapshot as _finish,
                                           fail_snapshot as _failed,
                                           start_snapshot as _start_snapshot)
@@ -42,12 +43,14 @@ def ingest_month(client: SodaClient, config: dict, period: str, root: Path,
         raise ValueError("invalid batch size")
     codes = _codes(config)
     keys, cohort_sha = (None, None)
-    if stream == "book_details":
+    detail_scope = config.get("detail_scope", SELECTED)
+    if stream == "book_details" and detail_scope == SELECTED:
         if cohort_path is None:
             raise ValueError("detail stream needs a cohort file")
         keys, cohort_sha = _read_cohort(cohort_path, config)
     path, manifest = _start_snapshot(root, stream, period,
-                                     _snapshot_metadata(config, config_sha256))
+                                     _snapshot_metadata(config, config_sha256),
+                                     detail_scope=detail_scope)
     manifest["page_size"] = page_size
     manifest["title_batch_size"] = title_batch_size
     try:

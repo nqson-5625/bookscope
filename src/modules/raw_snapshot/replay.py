@@ -62,7 +62,8 @@ def iter_rows(path: Path, *, cohort_keys: set[tuple] | None = None):
             yield RawRecord(manifest["snapshot_id"], number, part_path, row)
 
 
-def latest_complete_snapshot(root: Path, stream: str, period: str) -> tuple[Path, dict]:
+def latest_complete_snapshot(root: Path, stream: str, period: str,
+                             *, scope_id: str | None = None) -> tuple[Path, dict]:
     """Choose the newest COMPLETE snapshot; a corrupt newest snapshot is an error."""
     folder = snapshot_dir(root, stream, period, "unused").parent
     for path in sorted(folder.glob("snapshot=*"), key=lambda item: item.name, reverse=True):
@@ -73,6 +74,8 @@ def latest_complete_snapshot(root: Path, stream: str, period: str) -> tuple[Path
         if not isinstance(manifest, dict) or manifest.get("status") not in (
                 "WRITING", "FAILED", "COMPLETE"):
             raise ValueError(f"invalid snapshot status: {path}")
+        if scope_id is not None and manifest.get("scope_id") != scope_id:
+            continue
         if manifest["status"] == "COMPLETE":
             verified = verify_snapshot(path)
             if verified["stream"] != stream or verified["period"] != period:

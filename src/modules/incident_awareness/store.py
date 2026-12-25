@@ -79,7 +79,8 @@ def result_digest(incidents: list[dict], overview: list[dict], books: list[dict]
 
 def code_sha256() -> str:
     digest = sha256()
-    files = [MIGRATION, trend_store.ROOT / "src/modules/trend_analytics/analysis.py",
+    files = [MIGRATION, ROOT / "src/modules/book_formats.py",
+             trend_store.ROOT / "src/modules/trend_analytics/analysis.py",
              *(Path(__file__).parent.glob("*.py"))]
     for path in sorted(files):
         digest.update(str(path.relative_to(ROOT)).replace("\\", "/").encode() + b"\0")
@@ -122,15 +123,14 @@ def _raw_kpis(conn, version: str) -> tuple[dict, dict]:
 
 def _compute(conn, version: str, trend: str, policy: str, top_n: int,
              incidents: tuple[Incident, ...]) -> tuple[list[dict], list[dict], list[dict], list[dict]]:
-    months = trend_store._months()
+    months = trend_store._months(conn, version)
     by_format, by_book = trend_store._gold_rows(conn, version, months)
     trend_overview, trend_books = trend_store._stored_rows(conn, version, trend)
     overview_trends = {(r["month_start"], r["format_key"]): r for r in trend_overview}
     book_trends = {(r["book_record_key"].strip(), r["month_start"]): r for r in trend_books}
     raw_overview, raw_books = _raw_kpis(conn, version)
-    if (len(overview_trends) != 2 * len(months)
+    if (overview_trends.keys() != raw_overview.keys()
             or len(book_trends) != len(by_book) * len(months)
-            or len(raw_overview) != len(overview_trends)
             or len(raw_books) != len(book_trends)):
         raise ValueError("Gold and Trend incident input grains differ")
     trend_config = json.loads(trend_store.CONFIG.read_text(encoding="utf-8"))
@@ -144,11 +144,13 @@ def _compute(conn, version: str, trend: str, policy: str, top_n: int,
                 for i in incidents]
     overview_rows = []
     for fmt in sorted(by_format):
-        values = [by_format[fmt][month] for month in months]
+        values = [by_format[fmt].get(month) for month in months]
         scenario = analyze_scenario(months, values, fmt, incidents,
                                     load_trend_policy(trend_config, "overview"))
         for item in scenario:
             month = item["month_start"]
+            if month not in by_format[fmt]:
+                continue
             t, raw = overview_trends[(month, fmt)], raw_overview[(month, fmt)]
             if t["checkouts"] != item["raw_checkouts"]:
                 raise ValueError("overview Trend and Gold checkouts differ")

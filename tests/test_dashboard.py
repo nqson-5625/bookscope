@@ -25,6 +25,8 @@ class DashboardTotalsTests(unittest.TestCase):
                 {"month_start": end, "format_key": "PRINT_BOOK", "checkouts": 3},
                 {"month_start": end, "format_key": "EBOOK", "checkouts": 9}]
         series = monthly_totals(rows, ("EBOOK", "PRINT_BOOK"), start, end)
+        eligible = monthly_totals(rows, ("EBOOK", "PRINT_BOOK"), start, end, all_eligible=True)
+        self.assertEqual([r["checkouts"] for r in eligible], [0, None, 7, 12])
         points = chart_values(series, by_format=False, average=False)
         self.assertEqual([p["count"] for p in points], [0, None, None, 12])
         self.assertEqual([p["month"] for p in points],

@@ -9,7 +9,8 @@ from dotenv import load_dotenv
 import psycopg
 
 from modules.raw_snapshot import latest_complete_snapshot
-from modules.source_ingestion.selection import iter_periods
+from modules.periods import add_period_args, offline_period, scope_for
+from modules.scope_migration import migrate_scopes
 
 from . import connect_database, load_snapshot
 
@@ -25,8 +26,7 @@ def main(argv=None) -> int:
     many = commands.add_parser("range", help="Load latest COMPLETE snapshots by month")
     many.add_argument("--raw-root", type=Path, default=Path("data/raw/seattle_checkouts"))
     many.add_argument("--config", type=Path, default=Path("configs/project_foundation.json"))
-    many.add_argument("--start", help="First month, YYYY-MM; defaults to config")
-    many.add_argument("--end", help="Last month, YYYY-MM; defaults to config")
+    add_period_args(many)
     many.add_argument("--stream", choices=("overview", "detail", "both"), default="both")
     args = parser.parse_args(argv)
     if args.chunk_size < 1:
@@ -35,15 +35,15 @@ def main(argv=None) -> int:
         paths = [args.snapshot_dir]
     else:
         config = json.loads(args.config.read_text(encoding="utf-8"))
-        start, end = args.start or config["period_start"], args.end or config["period_end"]
-        if start < config["period_start"] or end > config["period_end"]:
-            raise ValueError("requested range outside configured range")
+        scope = offline_period(config, args)
         streams = (("monthly_overview", "book_details") if args.stream == "both"
                    else ("monthly_overview",) if args.stream == "overview"
                    else ("book_details",))
-        paths = [latest_complete_snapshot(args.raw_root, stream, period)[0]
-                 for period in iter_periods(start, end) for stream in streams]
+        paths = [latest_complete_snapshot(args.raw_root, stream, period,
+                                          scope_id=scope_for(stream, scope.detail_scope))[0]
+                 for period in scope.months for stream in streams]
     with connect_database() as conn:
+        migrate_scopes(conn)
         for path in paths:
             result = load_snapshot(conn, path, run_id=args.run_id,
                                    chunk_size=args.chunk_size)

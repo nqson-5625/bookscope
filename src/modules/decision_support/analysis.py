@@ -6,11 +6,12 @@ from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal, ROUND_HALF_EVEN
 
+from modules.book_formats import FORMATS
+
 
 SIX = Decimal("0.000001")
 CENT = Decimal("0.01")
 MODES = ("RAW", "FLAGGED", "EXCLUDED")
-FORMATS = {"EBOOK", "PRINT_BOOK"}
 
 
 @dataclass(frozen=True)

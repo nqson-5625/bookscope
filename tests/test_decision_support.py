@@ -64,6 +64,17 @@ class DecisionSupportTests(unittest.TestCase):
         self.assertEqual(chosen[("FLAGGED", "b", date(2024, 6, 1))]
                          ["excluded_months"], [])
 
+    def test_all_four_formats_rank_against_their_own_peers(self):
+        formats = ("PRINT_BOOK", "EBOOK", "AUDIOBOOK", "COMIC")
+        books = {f"{fmt}-{key}": dict(item, format_key=fmt)
+                 for fmt in formats for key, item in fixture_books(self.months).items()}
+        rows = score_books(self.months, books, self.policy)
+        ranked = {r["book_record_key"]: (r["rank"], r["summary_metrics"]["comparison_books"])
+                  for r in rows if r["incident_mode"] == "RAW"
+                  and r["evaluation_month"] == self.policy.earliest_month}
+        self.assertEqual(ranked, {f"{fmt}-{key}": (rank, 2)
+                                  for fmt in formats for key, rank in (("a", 2), ("b", 1))})
+
     def test_incident_window_expires_and_future_values_do_not_leak(self):
         books = fixture_books(self.months)
         full = score_books(self.months, books, self.policy)

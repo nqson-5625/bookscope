@@ -1,7 +1,7 @@
 # Dashboard BookScope
 
 Dashboard là ứng dụng Streamlit tiếng Việt đọc dữ liệu BookScope đã công bố
-trong PostgreSQL. Bốn trang phân tích bám theo mục 10 của [đặc tả kỹ thuật](BookScope.pdf).
+trong PostgreSQL.
 Trang chủ, menu, biểu đồ và bảng xếp hạng tham chiếu giao diện
 [What’s Seattle Reading?](https://www.whats-seattle-reading.com/).
 
@@ -29,12 +29,12 @@ Trên màn hình hẹp, mục này nằm trong menu.
 
 | Trang | Dữ liệu và thao tác |
 | --- | --- |
-| [Tổng quan](http://127.0.0.1:8501/overview) | `ALL_ELIGIBLE_AGG`. Dùng thanh trượt dưới biểu đồ để chọn tháng. Chuyển giữa Tổng và Theo định dạng. Xem tổng lượt mượn trong kỳ, MoM/YoY của tháng cuối, tỷ trọng hai định dạng, vùng thời gian có sự cố và snapshot nguồn. |
-| [Sách & Xếp hạng](http://127.0.0.1:8501/books) | `SELECTED_DETAIL`. Tìm theo tên sách hoặc tác giả, đổi giữa hạng lượt mượn 3 tháng và hạng tăng trưởng 3 tháng. Mở lịch sử 12, 24 hoặc 36 tháng của bản ghi, xem nhãn trend và truy vết tháng quan sát. |
+| [Tổng quan](http://127.0.0.1:8501/overview) | `ALL_ELIGIBLE_AGG`. Dùng thanh trượt dưới biểu đồ để chọn tháng. Chuyển giữa Tổng và Theo định dạng. Xem tổng lượt mượn trong kỳ, MoM/YoY của tháng cuối, tỷ trọng từng định dạng, vùng thời gian có sự cố và snapshot nguồn. |
+| [Sách & Xếp hạng](http://127.0.0.1:8501/books) | `SELECTED_DETAIL` hoặc `ALL_ELIGIBLE_DETAIL` theo bản công bố. Tìm theo tên sách hoặc tác giả, đổi giữa hạng lượt mượn 3 tháng và hạng tăng trưởng 3 tháng. Mở lịch sử 12, 24 hoặc 36 tháng của bản ghi, xem nhãn trend và truy vết tháng quan sát. |
 | [Hỗ trợ quyết định](http://127.0.0.1:8501/decision) | `SELECTED_DETAIL`. Đọc điểm đã công bố theo tháng, định dạng và chế độ `FLAGGED`, `RAW` hoặc `EXCLUDED`. Xem V/G/S, tập so sánh, cửa sổ bằng chứng, lý do, giới hạn và kết quả của ba chế độ. Tra tên sách hoặc tác giả để xem giải thích khi điểm trống. |
 | [Độ tin cậy dữ liệu](http://127.0.0.1:8501/reliability) | Gate DQ hiện tại, phép kiểm theo kỳ và trường, bản ghi cách ly, timeline sự cố, lịch sử pipeline và bảng snapshot của publication. Có thể chọn DQ dùng để công bố hoặc lần DQ mới nhất khi hai lần khác nhau. |
 
-Sách & Xếp hạng và Hỗ trợ quyết định hiển thị **Bản ghi cohort có quan sát**
+Khi dùng `SELECTED_DETAIL`, Sách & Xếp hạng và Hỗ trợ quyết định hiển thị **Bản ghi cohort có quan sát**
 và **Độ phủ lượt mượn của cohort** ngay dưới thông tin phạm vi. Hai thẻ đọc
 `active_book_records` và `cohort_coverage` từ `gold.monthly_overview`, theo
 tháng, định dạng và publication đang phục vụ. Độ phủ là tỷ lệ lượt mượn
@@ -48,16 +48,16 @@ thời gian bắt đầu/kết thúc theo giờ Việt Nam và thời lượng t
 lỗi có vùng mở rộng để đọc lỗi đã lưu.
 
 Trong chế độ Tổng, cột xanh nhạt biểu thị lượt mượn từng tháng. Khi tách theo
-định dạng, các chấm màu cam và tím lần lượt biểu thị sách điện tử và sách in.
+định dạng, chú giải hiển thị các định dạng có dữ liệu trong phiên bản đang xem.
 Đường trung bình ba tháng chỉ tính khi tháng hiện tại và hai tháng liền trước
 đều có quan sát trong khoảng đang xem. Bỏ chọn **Trung bình 3 tháng** để xem
 đường nối số liệu từng tháng. Vùng xám đánh dấu kỳ có sự cố.
 
 CSV mang phiên bản và phạm vi phục vụ việc đối chiếu. Tên sách và tác giả được
-tra cứu trong cohort. Khoảng trống trên chuỗi biểu thị tháng thiếu quan sát.
-Giá trị 0 xuất hiện khi có đúng 0 lượt mượn được ghi nhận. Khi chọn cả hai định
+tra cứu theo phạm vi chi tiết của phiên bản. Khoảng trống trên chuỗi biểu thị tháng thiếu quan sát.
+Giá trị 0 xuất hiện khi có đúng 0 lượt mượn được ghi nhận. Khi chọn tất cả định
 dạng, MoM/YoY được tính từ tổng theo đúng tháng lịch và cùng phạm vi. Biểu đồ
-tỷ trọng luôn dùng cả hai định dạng trong khoảng tháng đã chọn.
+tỷ trọng dùng mọi định dạng có quan sát trong khoảng tháng đã chọn.
 
 ## Đọc publication và kiểm thử
 
@@ -74,9 +74,7 @@ $env:BOOKSCOPE_TEST_DB = '1'
 .\.venv\Scripts\python.exe -m unittest tests.test_dashboard -v
 ```
 
-Kết quả chốt G6, run thực và các checksum CSV được ghi trong
-[biên bản nghiệm thu](dashboard_acceptance_2026-12-11.md) và
-[bằng chứng JSON](evidence/dashboard_acceptance_2026-12-11.json).
+[Bản công bố MVP ngày 25/12/2026](mvp_validation.md) có 108 dòng tổng quan, 72/72 snapshot đạt kiểm tra và 180 cảnh báo metadata. [Ảnh chụp dashboard](../README.md#phân-tích-và-dashboard) dùng cùng phiên bản Gold.
 
 Kiểm thử PostgreSQL cần một bộ publication đầy đủ. Bài kiểm thử chuyển con
 trỏ Gold cần thêm một Gold đã công bố để mô phỏng chuyển phiên bản trong giao
