@@ -18,12 +18,18 @@ class FoundationProfileTests(unittest.TestCase):
         excerpt = root / "data/fixtures/foundation_live_excerpt.jsonl"
         manifest = json.loads((root / "data/fixtures/foundation_live_excerpt_manifest.json")
                               .read_text(encoding="utf-8"))
-        self.assertEqual(hashlib.sha256(excerpt.read_bytes()).hexdigest(),
+        # Git can check this JSONL out with CRLF. The fixture checksum uses UTF-8 and LF.
+        self.assertEqual(hashlib.sha256(excerpt.read_text(encoding="utf-8").encode()).hexdigest(),
                          manifest["excerpt_sha256"])
-        self.assertEqual(hashlib.sha256((root / "configs/project_foundation.json").read_bytes())
-                         .hexdigest(), manifest["config_sha256"])
+        config = json.loads((root / "configs/project_foundation.json").read_bytes())
+        mapping = config["book_material_type_map"]
+        self.assertEqual(manifest["source"], config["source_url"])
+        self.assertEqual(manifest["mapping_version"], config["mapping_version"])
+        self.assertEqual(hashlib.sha256(json.dumps(mapping, sort_keys=True).encode()).hexdigest(),
+                         manifest["mapping_sha256"])
         rows = read_jsonl(excerpt)
         self.assertEqual(len(rows), manifest["excerpt_rows"])
+        self.assertCountEqual([row["materialtype"] for row in rows], list(mapping) * 2)
         self.assertEqual({f"{row['checkoutyear']}-{int(row['checkoutmonth']):02d}"
                           for row in rows}, set(manifest["periods"]))
 

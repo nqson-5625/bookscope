@@ -25,8 +25,11 @@ def _period_parts(period: str) -> tuple[int, int]:
     return int(period[:4]), int(period[5:])
 
 
+MATERIAL_CODE = re.compile(r"[A-Za-z][A-Za-z0-9_]*(?:, [A-Za-z][A-Za-z0-9_]*)*")
+
+
 def _material_literal(material_type: str) -> str:
-    if not material_type or not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*", material_type):
+    if not material_type or not MATERIAL_CODE.fullmatch(material_type):
         raise ValueError(f"invalid material type: {material_type!r}")
     return f"'{material_type}'"
 

@@ -1,0 +1,1049 @@
+{
+  "profile_date": "2026-12-23",
+  "review_date": "2026-12-25",
+  "mapping_version": "v2_2026_12_25",
+  "source": {
+    "dataset_id": "tmmm-ytt6",
+    "query_endpoint": "https://data.seattle.gov/api/v3/views/tmmm-ytt6/query.json",
+    "metadata_endpoint": "https://data.seattle.gov/api/views/tmmm-ytt6.json",
+    "rowsUpdatedAt": "2026-09-06T13:19:18Z",
+    "viewLastModified": "2025-12-05T22:47:18Z",
+    "refresh_frequency": "Monthly"
+  },
+  "source_coverage": {
+    "first_observed_month": "2005-04",
+    "latest_observed_month": "2026-08",
+    "consecutive_month_groups": 257,
+    "expected_months": 257,
+    "missing_months": [],
+    "watermark_status": "Latest observed closed month confirmed by SPL query on 2026-12-25. Resolve again for each new run."
+  },
+  "period_rollups": [
+    {
+      "start_month": "2005-04",
+      "end_month": "2009-12",
+      "month_groups": 57,
+      "source_rows": 9673837,
+      "checkouts": 35098283,
+      "source": "live SODA3"
+    },
+    {
+      "start_month": "2010-01",
+      "end_month": "2014-12",
+      "month_groups": 60,
+      "source_rows": 12047327,
+      "checkouts": 43286921,
+      "source": "live SODA3"
+    },
+    {
+      "start_month": "2015-01",
+      "end_month": "2019-12",
+      "month_groups": 60,
+      "source_rows": 13591382,
+      "checkouts": 45685137,
+      "source": "live SODA3"
+    },
+    {
+      "start_month": "2020-01",
+      "end_month": "2022-12",
+      "month_groups": 36,
+      "source_rows": 6495156,
+      "checkouts": 21817124,
+      "source": "live SODA3"
+    },
+    {
+      "start_month": "2023-01",
+      "end_month": "2025-12",
+      "month_groups": 36,
+      "source_rows": 8049713,
+      "checkouts": 27030959,
+      "source": "SPL monthly source_material_distribution from 36 COMPLETE overview snapshots"
+    },
+    {
+      "start_month": "2026-01",
+      "end_month": "2026-08",
+      "month_groups": 8,
+      "source_rows": 1946775,
+      "checkouts": 6698547,
+      "source": "live SODA3"
+    }
+  ],
+  "materialtype_inventory": {
+    "distinct_exact_codes": 75,
+    "current_included_codes": [
+      "BOOK",
+      "REGPRINT",
+      "LARGEPRINT",
+      "EBOOK",
+      "Ebook",
+      "AUDIOBOOK",
+      "Audiobook",
+      "COMIC"
+    ],
+    "current_reviewed_exclusion_codes_observed": 67,
+    "unreviewed_codes": 0,
+    "unreviewed_row_count": 0,
+    "unreviewed_checkouts": 0,
+    "all_source_rows": 51804190,
+    "all_source_checkouts": 179616971,
+    "current_map_rows": 40614838,
+    "current_map_checkouts": 125739604,
+    "current_map_row_share_pct": 78.4,
+    "current_map_checkout_share_pct": 70.0,
+    "codes": [
+      {
+        "materialtype": "ATLAS",
+        "review_status": "EXCLUDED_REVIEWED",
+        "first_month": "2005-04",
+        "last_month": "2026-08",
+        "months_observed": 252,
+        "row_count": 4830,
+        "checkouts": 9766,
+        "format_key": null,
+        "material_family": null
+      },
+      {
+        "materialtype": "ATLAS, ER",
+        "review_status": "EXCLUDED_REVIEWED",
+        "first_month": "2005-11",
+        "last_month": "2024-12",
+        "months_observed": 4,
+        "row_count": 4,
+        "checkouts": 4,
+        "format_key": null,
+        "material_family": null
+      },
+      {
+        "materialtype": "AUDIOBOOK",
+        "review_status": "INCLUDED_CURRENT_MAP",
+        "first_month": "2005-09",
+        "last_month": "2026-08",
+        "months_observed": 249,
+        "row_count": 4697512,
+        "checkouts": 19887468,
+        "format_key": "AUDIOBOOK",
+        "material_family": "AUDIOBOOK"
+      },
+      {
+        "materialtype": "Audiobook",
+        "review_status": "INCLUDED_CURRENT_MAP",
+        "first_month": "2024-05",
+        "last_month": "2025-08",
+        "months_observed": 3,
+        "row_count": 123167,
+        "checkouts": 564023,
+        "format_key": "AUDIOBOOK",
+        "material_family": "AUDIOBOOK"
+      },
+      {
+        "materialtype": "BOOK",
+        "review_status": "INCLUDED_CURRENT_MAP",
+        "first_month": "2005-04",
+        "last_month": "2026-08",
+        "months_observed": 257,
+        "row_count": 25791712,
+        "checkouts": 74358276,
+        "format_key": "PRINT_BOOK",
+        "material_family": "BOOK"
+      },
+      {
+        "materialtype": "BOOK, ER",
+        "review_status": "EXCLUDED_REVIEWED",
+        "first_month": "2021-05",
+        "last_month": "2023-06",
+        "months_observed": 7,
+        "row_count": 7,
+        "checkouts": 7,
+        "format_key": null,
+        "material_family": null
+      },
+      {
+        "materialtype": "CHART",
+        "review_status": "EXCLUDED_REVIEWED",
+        "first_month": "2007-11",
+        "last_month": "2024-09",
+        "months_observed": 6,
+        "row_count": 6,
+        "checkouts": 6,
+        "format_key": null,
+        "material_family": null
+      },
+      {
+        "materialtype": "COMIC",
+        "review_status": "INCLUDED_CURRENT_MAP",
+        "first_month": "2016-11",
+        "last_month": "2018-05",
+        "months_observed": 19,
+        "row_count": 21492,
+        "checkouts": 46081,
+        "format_key": "COMIC",
+        "material_family": "COMIC"
+      },
+      {
+        "materialtype": "COMPFILE",
+        "review_status": "EXCLUDED_REVIEWED",
+        "first_month": "2005-05",
+        "last_month": "2026-03",
+        "months_observed": 22,
+        "row_count": 24,
+        "checkouts": 25,
+        "format_key": null,
+        "material_family": null
+      },
+      {
+        "materialtype": "CR",
+        "review_status": "EXCLUDED_REVIEWED",
+        "first_month": "2005-04",
+        "last_month": "2026-08",
+        "months_observed": 253,
+        "row_count": 52752,
+        "checkouts": 179867,
+        "format_key": null,
+        "material_family": null
+      },
+      {
+        "materialtype": "DRAWING, REGPRINT",
+        "review_status": "EXCLUDED_REVIEWED",
+        "first_month": "2026-08",
+        "last_month": "2026-08",
+        "months_observed": 1,
+        "row_count": 1,
+        "checkouts": 1,
+        "format_key": null,
+        "material_family": null
+      },
+      {
+        "materialtype": "EBOOK",
+        "review_status": "INCLUDED_CURRENT_MAP",
+        "first_month": "2005-09",
+        "last_month": "2026-08",
+        "months_observed": 249,
+        "row_count": 9685032,
+        "checkouts": 29937728,
+        "format_key": "EBOOK",
+        "material_family": "BOOK"
+      },
+      {
+        "materialtype": "ER",
+        "review_status": "EXCLUDED_REVIEWED",
+        "first_month": "2005-04",
+        "last_month": "2026-08",
+        "months_observed": 253,
+        "row_count": 13211,
+        "checkouts": 35022,
+        "format_key": null,
+        "material_family": null
+      },
+      {
+        "materialtype": "ER, MAP",
+        "review_status": "EXCLUDED_REVIEWED",
+        "first_month": "2005-11",
+        "last_month": "2026-06",
+        "months_observed": 24,
+        "row_count": 28,
+        "checkouts": 32,
+        "format_key": null,
+        "material_family": null
+      },
+      {
+        "materialtype": "ER, NONPROJGRAPH",
+        "review_status": "EXCLUDED_REVIEWED",
+        "first_month": "2011-05",
+        "last_month": "2026-08",
+        "months_observed": 168,
+        "row_count": 168,
+        "checkouts": 578,
+        "format_key": null,
+        "material_family": null
+      },
+      {
+        "materialtype": "ER, PICTURE",
+        "review_status": "EXCLUDED_REVIEWED",
+        "first_month": "2009-06",
+        "last_month": "2015-06",
+        "months_observed": 6,
+        "row_count": 6,
+        "checkouts": 6,
+        "format_key": null,
+        "material_family": null
+      },
+      {
+        "materialtype": "ER, PRINT",
+        "review_status": "EXCLUDED_REVIEWED",
+        "first_month": "2010-10",
+        "last_month": "2022-06",
+        "months_observed": 109,
+        "row_count": 109,
+        "checkouts": 346,
+        "format_key": null,
+        "material_family": null
+      },
+      {
+        "materialtype": "ER, REGPRINT",
+        "review_status": "EXCLUDED_REVIEWED",
+        "first_month": "2015-08",
+        "last_month": "2026-05",
+        "months_observed": 36,
+        "row_count": 40,
+        "checkouts": 46,
+        "format_key": null,
+        "material_family": null
+      },
+      {
+        "materialtype": "ER, SOUNDDISC",
+        "review_status": "EXCLUDED_REVIEWED",
+        "first_month": "2006-06",
+        "last_month": "2026-08",
+        "months_observed": 218,
+        "row_count": 6450,
+        "checkouts": 16454,
+        "format_key": null,
+        "material_family": null
+      },
+      {
+        "materialtype": "ER, SOUNDDISC, SOUNDREC",
+        "review_status": "EXCLUDED_REVIEWED",
+        "first_month": "2022-08",
+        "last_month": "2026-08",
+        "months_observed": 49,
+        "row_count": 49,
+        "checkouts": 297,
+        "format_key": null,
+        "material_family": null
+      },
+      {
+        "materialtype": "ER, SOUNDDISC, VIDEODISC",
+        "review_status": "EXCLUDED_REVIEWED",
+        "first_month": "2008-08",
+        "last_month": "2010-08",
+        "months_observed": 15,
+        "row_count": 15,
+        "checkouts": 18,
+        "format_key": null,
+        "material_family": null
+      },
+      {
+        "materialtype": "ER, SOUNDREC",
+        "review_status": "EXCLUDED_REVIEWED",
+        "first_month": "2022-06",
+        "last_month": "2026-08",
+        "months_observed": 51,
+        "row_count": 6729,
+        "checkouts": 28291,
+        "format_key": null,
+        "material_family": null
+      },
+      {
+        "materialtype": "ER, VIDEOCASS",
+        "review_status": "EXCLUDED_REVIEWED",
+        "first_month": "2008-11",
+        "last_month": "2008-11",
+        "months_observed": 1,
+        "row_count": 1,
+        "checkouts": 1,
+        "format_key": null,
+        "material_family": null
+      },
+      {
+        "materialtype": "ER, VIDEODISC",
+        "review_status": "EXCLUDED_REVIEWED",
+        "first_month": "2005-04",
+        "last_month": "2026-08",
+        "months_observed": 253,
+        "row_count": 7470,
+        "checkouts": 31344,
+        "format_key": null,
+        "material_family": null
+      },
+      {
+        "materialtype": "ER, VIDEOREC",
+        "review_status": "EXCLUDED_REVIEWED",
+        "first_month": "2010-07",
+        "last_month": "2026-02",
+        "months_observed": 74,
+        "row_count": 74,
+        "checkouts": 282,
+        "format_key": null,
+        "material_family": null
+      },
+      {
+        "materialtype": "Ebook",
+        "review_status": "INCLUDED_CURRENT_MAP",
+        "first_month": "2024-05",
+        "last_month": "2025-08",
+        "months_observed": 3,
+        "row_count": 205156,
+        "checkouts": 616349,
+        "format_key": "EBOOK",
+        "material_family": "BOOK"
+      },
+      {
+        "materialtype": "FLASHCARD",
+        "review_status": "EXCLUDED_REVIEWED",
+        "first_month": "2009-01",
+        "last_month": "2022-06",
+        "months_observed": 9,
+        "row_count": 9,
+        "checkouts": 10,
+        "format_key": null,
+        "material_family": null
+      },
+      {
+        "materialtype": "FLASHCARD, SOUNDDISC",
+        "review_status": "EXCLUDED_REVIEWED",
+        "first_month": "2010-07",
+        "last_month": "2024-05",
+        "months_observed": 134,
+        "row_count": 201,
+        "checkouts": 1019,
+        "format_key": null,
+        "material_family": null
+      },
+      {
+        "materialtype": "GLOBE",
+        "review_status": "EXCLUDED_REVIEWED",
+        "first_month": "2005-06",
+        "last_month": "2026-08",
+        "months_observed": 172,
+        "row_count": 192,
+        "checkouts": 1148,
+        "format_key": null,
+        "material_family": null
+      },
+      {
+        "materialtype": "KIT",
+        "review_status": "EXCLUDED_REVIEWED",
+        "first_month": "2005-04",
+        "last_month": "2026-08",
+        "months_observed": 204,
+        "row_count": 11965,
+        "checkouts": 44568,
+        "format_key": null,
+        "material_family": null
+      },
+      {
+        "materialtype": "LARGEPRINT",
+        "review_status": "INCLUDED_CURRENT_MAP",
+        "first_month": "2013-09",
+        "last_month": "2026-08",
+        "months_observed": 145,
+        "row_count": 16567,
+        "checkouts": 36412,
+        "format_key": "PRINT_BOOK",
+        "material_family": "BOOK"
+      },
+      {
+        "materialtype": "MAGAZINE",
+        "review_status": "EXCLUDED_REVIEWED",
+        "first_month": "2013-03",
+        "last_month": "2019-02",
+        "months_observed": 72,
+        "row_count": 9175,
+        "checkouts": 389867,
+        "format_key": null,
+        "material_family": null
+      },
+      {
+        "materialtype": "MAP",
+        "review_status": "EXCLUDED_REVIEWED",
+        "first_month": "2005-04",
+        "last_month": "2026-08",
+        "months_observed": 253,
+        "row_count": 4390,
+        "checkouts": 7784,
+        "format_key": null,
+        "material_family": null
+      },
+      {
+        "materialtype": "MAP, VIEW",
+        "review_status": "EXCLUDED_REVIEWED",
+        "first_month": "2013-11",
+        "last_month": "2025-10",
+        "months_observed": 6,
+        "row_count": 6,
+        "checkouts": 7,
+        "format_key": null,
+        "material_family": null
+      },
+      {
+        "materialtype": "MICROFORM",
+        "review_status": "EXCLUDED_REVIEWED",
+        "first_month": "2005-04",
+        "last_month": "2026-08",
+        "months_observed": 152,
+        "row_count": 279,
+        "checkouts": 288,
+        "format_key": null,
+        "material_family": null
+      },
+      {
+        "materialtype": "MIXED",
+        "review_status": "EXCLUDED_REVIEWED",
+        "first_month": "2005-04",
+        "last_month": "2026-08",
+        "months_observed": 257,
+        "row_count": 132966,
+        "checkouts": 495200,
+        "format_key": null,
+        "material_family": null
+      },
+      {
+        "materialtype": "MOTIONPICT",
+        "review_status": "EXCLUDED_REVIEWED",
+        "first_month": "2026-08",
+        "last_month": "2026-08",
+        "months_observed": 1,
+        "row_count": 1,
+        "checkouts": 3,
+        "format_key": null,
+        "material_family": null
+      },
+      {
+        "materialtype": "MOVIE",
+        "review_status": "EXCLUDED_REVIEWED",
+        "first_month": "2013-03",
+        "last_month": "2018-05",
+        "months_observed": 63,
+        "row_count": 92192,
+        "checkouts": 213139,
+        "format_key": null,
+        "material_family": null
+      },
+      {
+        "materialtype": "MUSIC",
+        "review_status": "EXCLUDED_REVIEWED",
+        "first_month": "2005-04",
+        "last_month": "2026-08",
+        "months_observed": 255,
+        "row_count": 290262,
+        "checkouts": 398641,
+        "format_key": null,
+        "material_family": null
+      },
+      {
+        "materialtype": "MUSICSNDREC",
+        "review_status": "EXCLUDED_REVIEWED",
+        "first_month": "2005-04",
+        "last_month": "2026-08",
+        "months_observed": 245,
+        "row_count": 1217,
+        "checkouts": 2426,
+        "format_key": null,
+        "material_family": null
+      },
+      {
+        "materialtype": "NONPROJGRAPH",
+        "review_status": "EXCLUDED_REVIEWED",
+        "first_month": "2009-01",
+        "last_month": "2023-04",
+        "months_observed": 3,
+        "row_count": 3,
+        "checkouts": 3,
+        "format_key": null,
+        "material_family": null
+      },
+      {
+        "materialtype": "NOTATEDMUSIC",
+        "review_status": "EXCLUDED_REVIEWED",
+        "first_month": "2013-10",
+        "last_month": "2026-08",
+        "months_observed": 107,
+        "row_count": 157,
+        "checkouts": 224,
+        "format_key": null,
+        "material_family": null
+      },
+      {
+        "materialtype": "PHOTO",
+        "review_status": "EXCLUDED_REVIEWED",
+        "first_month": "2020-01",
+        "last_month": "2026-06",
+        "months_observed": 22,
+        "row_count": 26,
+        "checkouts": 30,
+        "format_key": null,
+        "material_family": null
+      },
+      {
+        "materialtype": "PICTURE",
+        "review_status": "EXCLUDED_REVIEWED",
+        "first_month": "2005-07",
+        "last_month": "2026-08",
+        "months_observed": 37,
+        "row_count": 46,
+        "checkouts": 48,
+        "format_key": null,
+        "material_family": null
+      },
+      {
+        "materialtype": "PICTURE, VIDEODISC",
+        "review_status": "EXCLUDED_REVIEWED",
+        "first_month": "2008-06",
+        "last_month": "2016-01",
+        "months_observed": 19,
+        "row_count": 19,
+        "checkouts": 30,
+        "format_key": null,
+        "material_family": null
+      },
+      {
+        "materialtype": "PRINT",
+        "review_status": "EXCLUDED_REVIEWED",
+        "first_month": "2005-04",
+        "last_month": "2023-09",
+        "months_observed": 27,
+        "row_count": 31,
+        "checkouts": 32,
+        "format_key": null,
+        "material_family": null
+      },
+      {
+        "materialtype": "REGPRINT",
+        "review_status": "INCLUDED_CURRENT_MAP",
+        "first_month": "2005-04",
+        "last_month": "2026-08",
+        "months_observed": 255,
+        "row_count": 74200,
+        "checkouts": 293267,
+        "format_key": "PRINT_BOOK",
+        "material_family": "BOOK"
+      },
+      {
+        "materialtype": "REGPRINT, SOUNDDISC",
+        "review_status": "EXCLUDED_REVIEWED",
+        "first_month": "2015-07",
+        "last_month": "2026-03",
+        "months_observed": 105,
+        "row_count": 220,
+        "checkouts": 656,
+        "format_key": null,
+        "material_family": null
+      },
+      {
+        "materialtype": "REGPRINT, VIDEOREC",
+        "review_status": "EXCLUDED_REVIEWED",
+        "first_month": "2015-03",
+        "last_month": "2026-05",
+        "months_observed": 118,
+        "row_count": 118,
+        "checkouts": 405,
+        "format_key": null,
+        "material_family": null
+      },
+      {
+        "materialtype": "REMOTESEN",
+        "review_status": "EXCLUDED_REVIEWED",
+        "first_month": "2006-08",
+        "last_month": "2022-10",
+        "months_observed": 5,
+        "row_count": 5,
+        "checkouts": 5,
+        "format_key": null,
+        "material_family": null
+      },
+      {
+        "materialtype": "SECTION",
+        "review_status": "EXCLUDED_REVIEWED",
+        "first_month": "2013-12",
+        "last_month": "2014-07",
+        "months_observed": 2,
+        "row_count": 2,
+        "checkouts": 2,
+        "format_key": null,
+        "material_family": null
+      },
+      {
+        "materialtype": "SLIDE",
+        "review_status": "EXCLUDED_REVIEWED",
+        "first_month": "2005-05",
+        "last_month": "2025-04",
+        "months_observed": 40,
+        "row_count": 44,
+        "checkouts": 48,
+        "format_key": null,
+        "material_family": null
+      },
+      {
+        "materialtype": "SLIDE, SOUNDCASS",
+        "review_status": "EXCLUDED_REVIEWED",
+        "first_month": "2005-04",
+        "last_month": "2022-08",
+        "months_observed": 56,
+        "row_count": 68,
+        "checkouts": 69,
+        "format_key": null,
+        "material_family": null
+      },
+      {
+        "materialtype": "SLIDE, SOUNDCASS, VIDEOCASS",
+        "review_status": "EXCLUDED_REVIEWED",
+        "first_month": "2005-04",
+        "last_month": "2017-05",
+        "months_observed": 75,
+        "row_count": 102,
+        "checkouts": 114,
+        "format_key": null,
+        "material_family": null
+      },
+      {
+        "materialtype": "SLIDE, VIDEOCASS",
+        "review_status": "EXCLUDED_REVIEWED",
+        "first_month": "2005-04",
+        "last_month": "2016-08",
+        "months_observed": 66,
+        "row_count": 96,
+        "checkouts": 104,
+        "format_key": null,
+        "material_family": null
+      },
+      {
+        "materialtype": "SONG",
+        "review_status": "EXCLUDED_REVIEWED",
+        "first_month": "2011-01",
+        "last_month": "2018-04",
+        "months_observed": 88,
+        "row_count": 969118,
+        "checkouts": 1298137,
+        "format_key": null,
+        "material_family": null
+      },
+      {
+        "materialtype": "SOUNDCASS",
+        "review_status": "EXCLUDED_REVIEWED",
+        "first_month": "2005-04",
+        "last_month": "2026-02",
+        "months_observed": 203,
+        "row_count": 199761,
+        "checkouts": 326379,
+        "format_key": null,
+        "material_family": null
+      },
+      {
+        "materialtype": "SOUNDCASS, SOUNDDISC",
+        "review_status": "EXCLUDED_REVIEWED",
+        "first_month": "2005-09",
+        "last_month": "2026-03",
+        "months_observed": 50,
+        "row_count": 57,
+        "checkouts": 57,
+        "format_key": null,
+        "material_family": null
+      },
+      {
+        "materialtype": "SOUNDCASS, SOUNDDISC, SOUNDREC",
+        "review_status": "EXCLUDED_REVIEWED",
+        "first_month": "2019-12",
+        "last_month": "2020-12",
+        "months_observed": 2,
+        "row_count": 2,
+        "checkouts": 2,
+        "format_key": null,
+        "material_family": null
+      },
+      {
+        "materialtype": "SOUNDCASS, SOUNDDISC, VIDEOCASS, VIDEODISC",
+        "review_status": "EXCLUDED_REVIEWED",
+        "first_month": "2007-06",
+        "last_month": "2022-03",
+        "months_observed": 112,
+        "row_count": 253,
+        "checkouts": 1145,
+        "format_key": null,
+        "material_family": null
+      },
+      {
+        "materialtype": "SOUNDCASS, VIDEOCASS",
+        "review_status": "EXCLUDED_REVIEWED",
+        "first_month": "2005-05",
+        "last_month": "2015-01",
+        "months_observed": 42,
+        "row_count": 51,
+        "checkouts": 51,
+        "format_key": null,
+        "material_family": null
+      },
+      {
+        "materialtype": "SOUNDDISC",
+        "review_status": "EXCLUDED_REVIEWED",
+        "first_month": "2005-04",
+        "last_month": "2026-08",
+        "months_observed": 256,
+        "row_count": 4696701,
+        "checkouts": 15167403,
+        "format_key": null,
+        "material_family": null
+      },
+      {
+        "materialtype": "SOUNDDISC, SOUNDREC",
+        "review_status": "EXCLUDED_REVIEWED",
+        "first_month": "2005-07",
+        "last_month": "2026-08",
+        "months_observed": 194,
+        "row_count": 199,
+        "checkouts": 368,
+        "format_key": null,
+        "material_family": null
+      },
+      {
+        "materialtype": "SOUNDDISC, VIDEOCASS",
+        "review_status": "EXCLUDED_REVIEWED",
+        "first_month": "2005-04",
+        "last_month": "2026-08",
+        "months_observed": 129,
+        "row_count": 129,
+        "checkouts": 225,
+        "format_key": null,
+        "material_family": null
+      },
+      {
+        "materialtype": "SOUNDDISC, VIDEODISC",
+        "review_status": "EXCLUDED_REVIEWED",
+        "first_month": "2005-04",
+        "last_month": "2026-08",
+        "months_observed": 253,
+        "row_count": 36376,
+        "checkouts": 145088,
+        "format_key": null,
+        "material_family": null
+      },
+      {
+        "materialtype": "SOUNDREC",
+        "review_status": "EXCLUDED_REVIEWED",
+        "first_month": "2005-04",
+        "last_month": "2026-08",
+        "months_observed": 253,
+        "row_count": 26167,
+        "checkouts": 89404,
+        "format_key": null,
+        "material_family": null
+      },
+      {
+        "materialtype": "TELEVISION",
+        "review_status": "EXCLUDED_REVIEWED",
+        "first_month": "2013-03",
+        "last_month": "2018-05",
+        "months_observed": 63,
+        "row_count": 57730,
+        "checkouts": 90474,
+        "format_key": null,
+        "material_family": null
+      },
+      {
+        "materialtype": "UNSPECIFIED",
+        "review_status": "EXCLUDED_REVIEWED",
+        "first_month": "2017-08",
+        "last_month": "2026-08",
+        "months_observed": 105,
+        "row_count": 660,
+        "checkouts": 1986,
+        "format_key": null,
+        "material_family": null
+      },
+      {
+        "materialtype": "VIDEO",
+        "review_status": "EXCLUDED_REVIEWED",
+        "first_month": "2007-05",
+        "last_month": "2022-09",
+        "months_observed": 185,
+        "row_count": 49298,
+        "checkouts": 78810,
+        "format_key": null,
+        "material_family": null
+      },
+      {
+        "materialtype": "VIDEOCART",
+        "review_status": "EXCLUDED_REVIEWED",
+        "first_month": "2008-08",
+        "last_month": "2026-08",
+        "months_observed": 170,
+        "row_count": 311,
+        "checkouts": 2029,
+        "format_key": null,
+        "material_family": null
+      },
+      {
+        "materialtype": "VIDEOCASS",
+        "review_status": "EXCLUDED_REVIEWED",
+        "first_month": "2005-04",
+        "last_month": "2026-08",
+        "months_observed": 241,
+        "row_count": 499883,
+        "checkouts": 1501307,
+        "format_key": null,
+        "material_family": null
+      },
+      {
+        "materialtype": "VIDEOCASS, VIDEODISC",
+        "review_status": "EXCLUDED_REVIEWED",
+        "first_month": "2014-04",
+        "last_month": "2018-04",
+        "months_observed": 49,
+        "row_count": 49,
+        "checkouts": 381,
+        "format_key": null,
+        "material_family": null
+      },
+      {
+        "materialtype": "VIDEODISC",
+        "review_status": "EXCLUDED_REVIEWED",
+        "first_month": "2005-04",
+        "last_month": "2026-08",
+        "months_observed": 257,
+        "row_count": 3996416,
+        "checkouts": 33199771,
+        "format_key": null,
+        "material_family": null
+      },
+      {
+        "materialtype": "VIDEOREC",
+        "review_status": "EXCLUDED_REVIEWED",
+        "first_month": "2005-11",
+        "last_month": "2026-08",
+        "months_observed": 236,
+        "row_count": 423,
+        "checkouts": 2217,
+        "format_key": null,
+        "material_family": null
+      },
+      {
+        "materialtype": "VISUAL",
+        "review_status": "EXCLUDED_REVIEWED",
+        "first_month": "2005-04",
+        "last_month": "2026-08",
+        "months_observed": 252,
+        "row_count": 20002,
+        "checkouts": 113870,
+        "format_key": null,
+        "material_family": null
+      }
+    ]
+  },
+  "source_row_samples": [
+    {
+      "period": "2005-04",
+      "sample_rows": 5000,
+      "gzip_bytes": 294709,
+      "gzip_bytes_per_row": 58.94,
+      "uncompressed_sha256": "365878718fe8ee775402c104090c570109a3f372d1a171b3786604a4d9af41ab",
+      "missing_fields": {
+        "usageclass": 0,
+        "checkouttype": 0,
+        "materialtype": 0,
+        "checkoutyear": 0,
+        "checkoutmonth": 0,
+        "checkouts": 0,
+        "title": 0,
+        "isbn": 5000,
+        "creator": 2994,
+        "subjects": 255,
+        "publisher": 2852,
+        "publicationyear": 2844
+      },
+      "sample_warning": "First 5,000 BOOK rows ordered by materialtype, title, creator. Not representative of all formats.",
+      "invalid_fields": {
+        "checkoutyear": 0,
+        "checkoutmonth": 0,
+        "checkouts": 0
+      }
+    },
+    {
+      "period": "2023-01",
+      "sample_rows": 5000,
+      "gzip_bytes": 521060,
+      "gzip_bytes_per_row": 104.21,
+      "uncompressed_sha256": "8c500d8a249a85ab8b01134a83a42963b1553d69b17be110c3007ed98d5dacd5",
+      "missing_fields": {
+        "usageclass": 0,
+        "checkouttype": 0,
+        "materialtype": 0,
+        "checkoutyear": 0,
+        "checkoutmonth": 0,
+        "checkouts": 0,
+        "title": 0,
+        "isbn": 46,
+        "creator": 256,
+        "subjects": 35,
+        "publisher": 1,
+        "publicationyear": 1
+      },
+      "sample_warning": "First 5,000 BOOK rows ordered by materialtype, title, creator. Not representative of all formats.",
+      "invalid_fields": {
+        "checkoutyear": 0,
+        "checkoutmonth": 0,
+        "checkouts": 0
+      }
+    },
+    {
+      "period": "2026-08",
+      "sample_rows": 5000,
+      "gzip_bytes": 542684,
+      "gzip_bytes_per_row": 108.54,
+      "uncompressed_sha256": "03d3a9cf287248cf2f2c268a79b9837ccb22b9d87d66c55489ffefb088adbc01",
+      "missing_fields": {
+        "usageclass": 0,
+        "checkouttype": 0,
+        "materialtype": 0,
+        "checkoutyear": 0,
+        "checkoutmonth": 0,
+        "checkouts": 0,
+        "title": 0,
+        "isbn": 48,
+        "creator": 232,
+        "subjects": 100,
+        "publisher": 2,
+        "publicationyear": 1
+      },
+      "sample_warning": "First 5,000 BOOK rows ordered by materialtype, title, creator. Not representative of all formats.",
+      "invalid_fields": {
+        "checkoutyear": 0,
+        "checkoutmonth": 0,
+        "checkouts": 0
+      }
+    }
+  ],
+  "material_examples": {
+    "COMIC": {
+      "sample_rows": 3,
+      "titles_sha256": "6d4880ffb354db62239ea919ea4e4a40a4bda2f1a74b3469d141ddd29ba12a43"
+    },
+    "CR": {
+      "sample_rows": 3,
+      "titles_sha256": "03d544c95873f3568256d7f81c344997bb7e0691c6ec5f75c732700b1d7b0e8b"
+    },
+    "DRAWING, REGPRINT": {
+      "sample_rows": 1,
+      "titles_sha256": "b9dab449aa501ecf0fdc58be26143a5c696fc3be99f896e692f24b4b89514688"
+    },
+    "ER": {
+      "sample_rows": 3,
+      "titles_sha256": "cc2cc14444bb40ecc6ea66b1dd070cba1f669e316b14f7fff45f223a8bd3610e"
+    },
+    "ER, PRINT": {
+      "sample_rows": 3,
+      "titles_sha256": "ec20e7b96cba67be09d3f7afd29c4078b6df78ac38df12b7bca86b13dbb4a70d"
+    },
+    "MAGAZINE": {
+      "sample_rows": 3,
+      "titles_sha256": "b8dc6d68b94a08834b4f75f2861df9930ecbddb46efa7805e66ad17c287aefeb"
+    },
+    "PRINT": {
+      "sample_rows": 3,
+      "titles_sha256": "44ae9b0b91b025051a650534865d4c90a6dcc9ce5df0cc4a6ea878a9af936fd5"
+    },
+    "UNSPECIFIED": {
+      "sample_rows": 3,
+      "titles_sha256": "e8808ad7ebd45e0a050895bfc0e45b5d64da5d6b7903a4243b3280aa67e510ee"
+    }
+  },
+  "artifact_sha256": {
+    "data\\profiles\\history_material_distribution_2005_2009.json": "709caed9878556e392c8694f6a259ea5b19b62f5260ca6eb1198127607a6a059",
+    "data\\profiles\\history_material_distribution_2010_2014.json": "d0f457e1c29705fc39c281da5e07d9890363f900c5773fbf77200e38e6f599a7",
+    "data\\profiles\\history_material_distribution_2015_2019.json": "cff939702007d556d10b5ac431f6113053937b8aafa50c0dde4f683fa431839a",
+    "data\\profiles\\history_material_distribution_2020_2022.json": "d226bcd3dd08e1312278d6fb2b490d9d37c35ec6bf7c4ddcfbf682eb5c36a4ae",
+    "data\\profiles\\history_material_distribution_2026_2026.json": "b60862f59f0e044b7b549f9327ef406c1f23096d34d62d7e31f4cb53476a2347",
+    "data\\profiles\\stage0_material_examples_2026-12-23.json": "c669aa7e6cce7ef1472b481f9bb3d8e6c4d179ae3d95695cd75a40f90150e0fa",
+    "data\\profiles\\full_book_detail_sample_2005-04.jsonl.gz": "3414dd83bc9c6d6589686b4647d7460e6a8f25ef9e01de1d7c29490ff2355166",
+    "data\\profiles\\full_book_detail_sample_2023-01.jsonl.gz": "93c49cd0ec232db267e1e06de19a0409065722ccca0831c25282d5f13484b869",
+    "data\\profiles\\full_book_detail_sample_2026-08.jsonl.gz": "9baab925823295811a9132d0afdbb259e7fd2be5acea2daa75cb14134ea0ad3d"
+  }
+}
