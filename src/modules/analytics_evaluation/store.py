@@ -38,7 +38,7 @@ def result_digest(report: dict) -> str:
 
 
 def code_sha256() -> str:
-    files = [MIGRATION, *Path(__file__).parent.glob("*.py"),
+    files = [MIGRATION, ROOT / "src/modules/book_formats.py", *Path(__file__).parent.glob("*.py"),
              ROOT / "src/modules/trend_analytics/analysis.py",
              ROOT / "src/modules/decision_support/analysis.py",
              ROOT / "src/modules/incident_awareness/analysis.py"]
@@ -96,7 +96,7 @@ def _build(conn, source: tuple[str, ...], policy: EvaluationPolicy,
     scope = foundation["detail_selection"]
     earliest = date.fromisoformat(max(scope["backtest_earliest_evaluation_month"],
                                       scope["selection_end"]) + "-01")
-    months = trend_store._months()
+    months = trend_store._months(conn, source[0])
     books = decision_store._incident_books(conn, *source[:3])
     scores = decision_store._stored_rows(conn, source)
     result = evaluate(months, scores, books, earliest, policy)
@@ -173,8 +173,10 @@ def execute(conn, *, action: str, config: Path = CONFIG, trend_config: Path = tr
         decision_digest = input_data["decision_result_sha256"]
         foundation = json.loads(decision_store.FOUNDATION.read_bytes())
         config_digest = sha256(config_bytes)
-        config_digest.update(json.dumps({key: foundation[key]
-            for key in ("period_start", "period_end", "detail_selection")},
+        months = trend_store._months(conn, source[0])
+        config_digest.update(json.dumps({
+            "period_start": months[0].strftime("%Y-%m"), "period_end": months[-1].strftime("%Y-%m"),
+            "detail_selection": foundation["detail_selection"]},
             sort_keys=True, separators=(",", ":")).encode())
         config_hash, code_hash = config_digest.hexdigest(), code_sha256()
         if row:
