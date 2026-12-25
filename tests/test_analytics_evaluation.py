@@ -113,6 +113,20 @@ class EvaluationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "calendar or cohort"):
             evaluate(self.months, self.scores, self.books, self.earliest, self.policy)
 
+    def test_folds_include_unscored_formats_but_not_absent_formats(self):
+        self.books["d"]["format_key"] = "AUDIOBOOK"
+        for row in self.scores:
+            if row["book_record_key"] == "d":
+                row.update(format_key="AUDIOBOOK", score=None, component_scores=None,
+                           reliability_status="INSUFFICIENT_HISTORY")
+        report = evaluate(self.months, self.scores, self.books, self.earliest, self.policy)
+        self.assertCountEqual(
+            [(r["evaluation_month"], r["format_key"], r["mode"], r["historical_candidates"])
+             for r in report["folds"]],
+            [(month.isoformat(), fmt, mode, candidates)
+             for month in self.months[5:] for fmt, candidates in (("EBOOK", 3), ("AUDIOBOOK", 0))
+             for mode in ("RAW", "FLAGGED", "EXCLUDED")])
+
     def test_weight_and_trend_sensitivity(self):
         report = evaluate(self.months, self.scores, self.books, self.earliest, self.policy)
         growth = next(row for row in report["weight_sensitivity"]
@@ -146,17 +160,32 @@ class EvaluationPostgresTests(unittest.TestCase):
         result = store.execute(self.conn, action="validate")
         self.assertEqual(result["report_sha256"], status["report_sha256"])
         report = store.execute(self.conn, action="show")
-        self.assertEqual(report["decision_rows"], 75000)
-        self.assertEqual(len(report["folds"]), 150)
-        self.assertEqual(len(report["trend_sensitivity"]), 450)
+        groups = self.conn.execute("""SELECT evaluation_month,format_key,incident_mode,
+                count(*),count(score) FROM ds.decision_scores
+            WHERE data_version=%s AND trend_rules_version=%s
+              AND incident_policy_version=%s AND score_version=%s
+            GROUP BY evaluation_month,format_key,incident_mode""", self.source).fetchall()
+        self.assertTrue(groups)
+        self.assertEqual(report["decision_rows"], sum(total for _, _, _, total, _ in groups))
+        self.assertCountEqual(
+            [(r["evaluation_month"], r["format_key"], r["mode"], r["historical_candidates"])
+             for r in report["folds"]],
+            [(month.isoformat(), fmt, mode, scored) for month, fmt, mode, _, scored in groups])
+        scenarios = {"PUBLISHED_THRESHOLD", *json.loads(store.CONFIG.read_bytes())["trend_thresholds"]}
+        self.assertCountEqual(
+            [(r["evaluation_month"], r["format_key"], r["mode"], r["scenario"])
+             for r in report["trend_sensitivity"]],
+            [(month.isoformat(), fmt, mode, scenario)
+             for month, fmt, mode, _, _ in groups for scenario in scenarios])
         for row in report["folds"]:
             methods = row["methods"].values()
             self.assertTrue(all(metric["selected"] <= report["top_k"] for metric in methods))
         with self.assertRaisesRegex(psycopg.Error, "immutable"):
             with self.conn.transaction():
                 self.conn.execute("""UPDATE ds.evaluation_reports SET report=report
-                                     WHERE evaluation_version=%s""",
-                                  (status["evaluation_version"],))
+                    WHERE data_version=%s AND trend_rules_version=%s AND incident_policy_version=%s
+                      AND score_version=%s AND evaluation_version=%s""",
+                    (*self.source, status["evaluation_version"]))
 
     def test_labeled_blocked_dq_fixture_prevents_gold_and_decision_publish(self):
         conn = self.conn
@@ -184,8 +213,10 @@ class EvaluationPostgresTests(unittest.TestCase):
                 SELECT %s,max(result_no)+1,'SILVER_REJECTED_ROWS','BLOCK','BLOCK',
                        '{"fixture": "INVALID_CHECKOUTS"}'::jsonb
                 FROM ops.dq_results WHERE run_id=%s""", (blocked, blocked))
+            expected = pin.period.expected_count
             self.assertEqual(conn.execute("""SELECT status,expected_period_scopes,matched_period_scopes
-                FROM ops.dq_gate WHERE run_id=%s""", (blocked,)).fetchone(), ("BLOCK", 72, 72))
+                FROM ops.dq_gate WHERE run_id=%s""", (blocked,)).fetchone(),
+                ("BLOCK", expected, expected))
             with self.assertRaisesRegex(ValueError, "DQ gate"):
                 publish(conn, pin, "evaluation_fixture", version, "f" * 64, "f" * 64)
             with self.assertRaisesRegex(ValueError, "matching published Gold"):

@@ -89,32 +89,34 @@ class DashboardPostgresTests(unittest.TestCase):
         self.assertEqual(data.publication(), self.pin)
 
     def test_cohort_metrics_follow_month_and_format_on_both_pages(self):
+        months = data.calendar(self.pin, decision=True)[:2]
+        with data.reader() as cur:
+            expected = cur.execute("""SELECT o.month_start,o.format_key,
+                    count(DISTINCT s.book_record_key) AS records,
+                    coalesce(sum(s.checkouts),0)::numeric / nullif(o.checkouts,0) AS coverage
+                FROM gold.monthly_overview o LEFT JOIN gold.book_monthly_stats s
+                  ON (s.data_version,s.month_start,s.format_key)=(o.data_version,o.month_start,o.format_key)
+                  AND s.scope_id='SELECTED_DETAIL'
+                WHERE o.data_version=%s AND o.scope_id='ALL_ELIGIBLE_AGG' AND o.month_start=ANY(%s)
+                GROUP BY o.month_start,o.format_key,o.checkouts ORDER BY o.month_start,o.format_key
+            """, (self.pin.data_version, months)).fetchall()
+        self.assertTrue(expected)
         for page, prefix in (("explorer_page", "books"), ("decision_page", "decision")):
             app = AppTest.from_string(f"""from modules.dashboard.data import publication
 from modules.dashboard.pages import {page}
 {page}(publication())""", default_timeout=30).run()
-            for month, fmt in ((date(2025, 12, 1), "EBOOK"), (date(2025, 12, 1), "PRINT_BOOK"),
-                               (date(2025, 11, 1), "PRINT_BOOK"), (date(2025, 11, 1), "EBOOK")):
+            for row in expected:
+                month, fmt = row["month_start"], row["format_key"]
                 with self.subTest(page=page, month=month, format=fmt):
                     app.selectbox(key=f"{prefix}_month").select(month)
                     app.selectbox(key=f"{prefix}_format").select(fmt).run()
                     self.assertFalse(app.exception or app.error)
-                    with data.reader() as cur:
-                        expected = cur.execute("""SELECT count(DISTINCT s.book_record_key) AS records,
-                                sum(s.checkouts)::numeric / nullif(o.checkouts,0) AS coverage
-                            FROM gold.monthly_overview o LEFT JOIN gold.book_monthly_stats s
-                              ON (s.data_version,s.month_start,s.format_key)=(o.data_version,o.month_start,o.format_key)
-                              AND s.scope_id='SELECTED_DETAIL'
-                            WHERE o.data_version=%s AND o.scope_id='ALL_ELIGIBLE_AGG'
-                              AND o.month_start=%s AND o.format_key=%s GROUP BY o.checkouts
-                        """, (self.pin.data_version, month, fmt)).fetchone()
                     metrics = {item.label: item.value for item in app.metric}
-                    self.assertEqual(metrics["Bản ghi cohort có quan sát"], str(expected["records"]))
+                    self.assertEqual(metrics["Bản ghi cohort có quan sát"],
+                                     format(row["records"], ",d").replace(",", "."))
                     self.assertEqual(metrics["Độ phủ lượt mượn của cohort"],
-                                     format(expected["coverage"], ".2%").replace(".", ","))
-                    if month == date(2025, 12, 1):
-                        self.assertEqual((metrics["Bản ghi cohort có quan sát"], metrics["Độ phủ lượt mượn của cohort"]),
-                                         ("514", "6,41%") if fmt == "EBOOK" else ("342", "2,24%"))
+                                     "—" if row["coverage"] is None
+                                     else format(row["coverage"], ".2%").replace(".", ","))
             before = [item.value for item in app.metric[:2]]
             app.text_input[0].input("no matching book 9f3a67").run()
             self.assertFalse(app.exception or app.error)
@@ -131,10 +133,16 @@ overview_page(publication())""", default_timeout=30).run()
         app.checkbox[0].uncheck().run()
         self.assertFalse(app.exception or app.error)
         self.assertEqual([item.value for item in app.metric], before)
-        app.select_slider[0].set_range(date(2025, 11, 1), date(2025, 12, 1))
+        end, start = data.calendar(self.pin)[:2]
+        app.select_slider[0].set_range(start, end)
         app.selectbox[0].select("EBOOK").run()
         self.assertFalse(app.exception or app.error or app.warning)
-        self.assertEqual(app.metric[0].value, "522.801")
+        with data.reader() as cur:
+            expected = cur.execute("""SELECT sum(checkouts) AS checkouts
+                FROM gold.overview_source_lineage
+                WHERE data_version=%s AND format_key='EBOOK' AND month_start BETWEEN %s AND %s
+            """, (self.pin.data_version, start, end)).fetchone()
+        self.assertEqual(app.metric[0].value, format(expected["checkouts"], ",").replace(",", "."))
         self.assertEqual(len(app.dataframe[0].value), 2)
 
     def test_landing_and_reports_render_current_publication_and_decision_gates_incident(self):
@@ -163,6 +171,7 @@ from modules.dashboard.pages import {page}
                 self.assertEqual(len(app.dataframe[1].value), 12)
 
         incident = data.incidents(self.pin)[0]
+        app.selectbox(key="decision_format").select(incident["context_formats"][0])
         app.selectbox(key="decision_month").select(incident["start_month"]).run()
         self.assertFalse(app.exception or app.error)
         counts = app.dataframe[0].value

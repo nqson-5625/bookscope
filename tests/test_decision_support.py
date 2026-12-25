@@ -147,6 +147,8 @@ class DecisionSupportTests(unittest.TestCase):
 @unittest.skipUnless(os.environ.get("BOOKSCOPE_TEST_DB") == "1",
                      "set BOOKSCOPE_TEST_DB=1 for PostgreSQL integration")
 class DecisionPostgresTests(unittest.TestCase):
+    modes = ("RAW", "FLAGGED", "EXCLUDED")
+
     @classmethod
     def setUpClass(cls):
         load_dotenv(decision_store.ROOT / ".env")
@@ -156,6 +158,10 @@ class DecisionPostgresTests(unittest.TestCase):
         if row is None:
             raise AssertionError("current decision publication required")
         cls.identity = (row[0].strip(), row[1], row[2], row[3])
+        cls.policy = load_policy(json.loads(decision_store.CONFIG.read_bytes()))
+        cls.rows_per_mode = cls.conn.execute("""SELECT count(*) FROM gold.book_monthly_features
+            WHERE data_version=%s AND month_start >= %s""",
+            (cls.identity[0], cls.policy.earliest_month)).fetchone()[0]
 
     @classmethod
     def tearDownClass(cls):
@@ -164,15 +170,51 @@ class DecisionPostgresTests(unittest.TestCase):
     def test_current_result_replays_and_reuses_without_duplication(self):
         c = self.conn
         report = decision_store.validate(c, *self.identity)
-        self.assertEqual((report["score_count"], report["available_count"]),
-                         (75000, 49786))
-        self.assertEqual(c.execute("SELECT count(*) FROM ds.current_decision_scores"
-                                   ).fetchone()[0], 75000)
+        self.assertGreater(self.rows_per_mode, 0)
+        self.assertEqual(report["score_count"], len(self.modes) * self.rows_per_mode)
+        self.assertEqual(dict(c.execute("""SELECT incident_mode,count(*)
+            FROM ds.current_decision_scores GROUP BY incident_mode""")),
+            {mode: self.rows_per_mode for mode in self.modes})
         self.assertEqual(c.execute("SELECT count(*) FROM ds.current_flagged_decision_scores"
-                                   ).fetchone()[0], 25000)
+                                   ).fetchone()[0], self.rows_per_mode)
         self.assertEqual(decision_store.replay(c, version=self.identity[0])["outcome"],
                          "REPRODUCED")
         self.assertEqual(decision_store.run(c)["outcome"], "REUSED")
+
+    def test_score_availability_matches_gold_and_incident_windows(self):
+        # Gold growth requires six observations and a positive prior three-month sum.
+        # Build the windows before applying the first evaluation month.
+        available, mismatches = self.conn.execute("""WITH windows AS (
+            SELECT g.book_record_key,g.month_start AS evaluation_month,g.format_key,
+                   g.book_growth_3m IS NOT NULL AS has_growth,
+                   bool_or(cardinality(i.incident_ids)>0) OVER history AS flagged,
+                   bool_or(i.excluded) OVER history AS excluded
+            FROM gold.book_monthly_features g
+            JOIN ds.current_incident_books i USING(data_version,book_record_key,month_start)
+            WHERE g.data_version=%s
+            WINDOW history AS (PARTITION BY g.book_record_key ORDER BY g.month_start
+                               ROWS BETWEEN 5 PRECEDING AND CURRENT ROW)
+        ), candidates AS (
+            SELECT book_record_key,evaluation_month,format_key,incident_mode,
+                   has_growth AND NOT (incident_mode='FLAGGED' AND flagged
+                                    OR incident_mode='EXCLUDED' AND excluded) AS eligible
+            FROM windows CROSS JOIN unnest(%s::text[]) AS modes(incident_mode)
+            WHERE evaluation_month >= %s
+        ), expected AS (
+            SELECT *, eligible AND count(*) FILTER (WHERE eligible) OVER
+                (PARTITION BY evaluation_month,format_key,incident_mode) >= %s AS should_score
+            FROM candidates
+        )
+        SELECT count(*) FILTER (WHERE should_score),
+               count(*) FILTER (WHERE s.book_record_key IS NULL
+                                OR should_score IS DISTINCT FROM (s.score IS NOT NULL))
+        FROM expected FULL JOIN ds.current_decision_scores s
+            USING(book_record_key,evaluation_month,format_key,incident_mode)""",
+            (self.identity[0], list(self.modes), self.policy.earliest_month,
+             self.policy.minimum_comparable_books)).fetchone()
+        self.assertEqual(mismatches, 0)
+        self.assertEqual(decision_store.validate(self.conn, *self.identity)["available_count"],
+                         available)
 
     def test_incident_modes_and_explanations_on_real_data(self):
         c = self.conn
@@ -195,17 +237,19 @@ class DecisionPostgresTests(unittest.TestCase):
 
     def test_sql_score_formula_rank_and_evaluation_gate(self):
         c = self.conn
-        row = c.execute("""SELECT count(*) FILTER (WHERE evaluation_month<'2023-12-01'),
+        row = c.execute("""SELECT count(*) FILTER (WHERE evaluation_month<%s),
             count(*) FILTER (WHERE score IS NOT NULL AND
               (component_scores IS NULL OR rank IS NULL OR
                reliability_status NOT IN ('READY','CONTEXT'))),
             count(*) FILTER (WHERE score IS NULL AND
               (component_scores IS NOT NULL OR rank IS NOT NULL)),
             count(*) FILTER (WHERE score IS NOT NULL AND abs(score-
-              100*(0.40*(component_scores->>'V')::numeric+
-                   0.35*(component_scores->>'G')::numeric+
-                   0.25*(component_scores->>'S')::numeric))>0.005001)
-            FROM ds.current_decision_scores""").fetchone()
+              100*(%s*(component_scores->>'V')::numeric+
+                   %s*(component_scores->>'G')::numeric+
+                   %s*(component_scores->>'S')::numeric))>0.005001)
+            FROM ds.current_decision_scores""",
+            (self.policy.earliest_month, self.policy.volume_weight,
+             self.policy.growth_weight, self.policy.stability_weight)).fetchone()
         self.assertEqual(row, (0, 0, 0, 0))
         ranks = c.execute("""WITH base AS MATERIALIZED (
             SELECT incident_mode,evaluation_month,format_key,score,rank
@@ -219,10 +263,7 @@ class DecisionPostgresTests(unittest.TestCase):
 
     def test_summary_windows_reconcile_to_incident_facts(self):
         c = self.conn
-        mismatches = c.execute("""WITH facts AS MATERIALIZED (
-            SELECT book_record_key,month_start,raw_checkouts,excluded_checkouts
-            FROM ds.current_incident_books
-        ), windows AS (
+        mismatches = c.execute("""WITH windows AS (
             SELECT book_record_key,month_start,
               count(raw_checkouts) OVER prior AS raw_prior_n,
               sum(raw_checkouts) OVER prior AS raw_prior,
@@ -232,12 +273,18 @@ class DecisionPostgresTests(unittest.TestCase):
               sum(excluded_checkouts) OVER prior AS excluded_prior,
               count(excluded_checkouts) OVER recent AS excluded_recent_n,
               sum(excluded_checkouts) OVER recent AS excluded_recent
-            FROM facts
+            FROM ds.incident_books
+            WHERE data_version=%s AND trend_rules_version=%s AND policy_version=%s
             WINDOW prior AS (PARTITION BY book_record_key ORDER BY month_start
                              ROWS BETWEEN 5 PRECEDING AND 3 PRECEDING),
                    recent AS (PARTITION BY book_record_key ORDER BY month_start
                               ROWS BETWEEN 2 PRECEDING AND CURRENT ROW)
-        ) SELECT count(*) FROM ds.current_decision_scores s
+        ), scores AS (
+            SELECT book_record_key,evaluation_month,incident_mode,summary_metrics
+            FROM ds.decision_scores
+            WHERE data_version=%s AND trend_rules_version=%s
+              AND incident_policy_version=%s AND score_version=%s
+        ) SELECT count(*) FROM scores s
           JOIN windows w ON w.book_record_key=s.book_record_key
             AND w.month_start=s.evaluation_month
           WHERE (s.summary_metrics->>'previous_3m_checkouts')::bigint
@@ -251,7 +298,8 @@ class DecisionPostgresTests(unittest.TestCase):
               WHEN s.incident_mode='EXCLUDED' AND w.excluded_prior_n=3
                 AND w.excluded_recent_n=3 THEN w.excluded_recent
               WHEN s.incident_mode<>'EXCLUDED' AND w.raw_prior_n=3
-                AND w.raw_recent_n=3 THEN w.raw_recent END""").fetchone()[0]
+                AND w.raw_recent_n=3 THEN w.raw_recent END""",
+            (*self.identity[:3], *self.identity)).fetchone()[0]
         self.assertEqual(mismatches, 0)
 
     def test_successful_rows_and_pointer_are_protected(self):
@@ -287,7 +335,8 @@ class DecisionPostgresTests(unittest.TestCase):
                     (*self.identity[:3], trial, *hashes))
                 c.execute("UPDATE ops.current_decision_run SET score_version=%s WHERE id=1",
                           (trial,))
-        self.assertEqual(decision_store.validate(c, *self.identity)["score_count"], 75000)
+        self.assertEqual(decision_store.validate(c, *self.identity)["score_count"],
+                         len(self.modes) * self.rows_per_mode)
 
     def test_changed_policy_same_version_and_partial_insert_are_rejected(self):
         c = self.conn

@@ -56,6 +56,15 @@ class IncidentAwarenessTests(unittest.TestCase):
         self.assertEqual(rows[2]["excluded_rolling_3m_sum"], 5)
         self.assertEqual(rows[3]["excluded_mom_status"], "OK")
 
+    def test_incident_only_excludes_affected_formats(self):
+        month = date(2024, 6, 1)
+        for fmt in ("PRINT_BOOK", "EBOOK", "AUDIOBOOK", "COMIC"):
+            with self.subTest(format=fmt):
+                row, = analyze_scenario([month], [10], fmt, self.incidents, self.policy)
+                affected = fmt in ("PRINT_BOOK", "EBOOK")
+                self.assertEqual(row["context_ids"], ["spl_ransomware_2024"] if affected else [])
+                self.assertEqual(row["excluded_checkouts"], None if affected else 10)
+
     def test_policy_rejects_untraceable_or_misaligned_incidents(self):
         for change in (
             {"source_urls": ["http://example.com"]},
@@ -92,6 +101,11 @@ class IncidentPostgresTests(unittest.TestCase):
         if not current:
             raise AssertionError("current incident publication required")
         cls.version, cls.trend, cls.policy = current[0].strip(), current[1], current[2]
+        cls.incidents = load_policy(json.loads(incident_store.CONFIG.read_bytes()))[3]
+        cls.overview = cls.conn.execute("""SELECT month_start,format_key,checkouts
+            FROM gold.monthly_overview WHERE data_version=%s""", (cls.version,)).fetchall()
+        cls.book_count = cls.conn.execute("""SELECT count(*) FROM gold.book_monthly_features
+            WHERE data_version=%s""", (cls.version,)).fetchone()[0]
 
     @classmethod
     def tearDownClass(cls):
@@ -100,13 +114,17 @@ class IncidentPostgresTests(unittest.TestCase):
     def test_current_views_reconcile_and_replay(self):
         c = self.conn
         report = incident_store.validate(c, self.version, self.trend, self.policy)
+        self.assertTrue(self.overview)
+        self.assertGreater(self.book_count, 0)
         self.assertEqual((report["incident_count"], report["overview_count"],
                           report["book_count"], report["comparison_count"]),
-                         (1, 72, 36000, 72))
+                         (len(self.incidents), len(self.overview), self.book_count, len(self.overview)))
         self.assertEqual(c.execute("SELECT count(*) FROM ds.current_incident_books").fetchone()[0],
-                         36000)
-        self.assertEqual(c.execute("SELECT count(*) FROM ds.current_incident_overview").fetchone()[0],
-                         72)
+                         self.book_count)
+        self.assertCountEqual(c.execute("""SELECT month_start,format_key,raw_checkouts
+            FROM ds.current_incident_overview""").fetchall(), self.overview)
+        self.assertCountEqual(c.execute("""SELECT month_start,format_key,raw_checkouts
+            FROM ds.current_incident_comparisons""").fetchall(), self.overview)
         mismatches = c.execute("""SELECT count(*) FROM ds.current_incident_books i
             JOIN gold.book_monthly_features g USING(data_version,book_record_key,month_start)
             WHERE i.raw_checkouts IS DISTINCT FROM g.checkouts
@@ -119,16 +137,16 @@ class IncidentPostgresTests(unittest.TestCase):
 
     def test_legacy_result_digests_survive_additive_schema_change(self):
         c = self.conn
-        historical = c.execute("""SELECT policy_version FROM ops.incident_runs
-            WHERE data_version=%s AND trend_rules_version=%s
+        historical = c.execute("""SELECT data_version,policy_version FROM ops.incident_runs
+            WHERE status='SUCCEEDED' AND trend_rules_version=%s
               AND policy_version IN ('incident_v1_2026_12_09','incident_v2_2026_12_09')
-            ORDER BY policy_version""", (self.version, self.trend)).fetchall()
+            ORDER BY data_version,policy_version""", (self.trend,)).fetchall()
         if not historical:
-            self.skipTest("no legacy incident policies in this database")
-        for (policy,) in historical:
-            with self.subTest(policy=policy):
-                self.assertEqual(incident_store.validate(c, self.version, self.trend,
-                                                         policy)["status"], "SUCCEEDED")
+            self.skipTest("no legacy incident policies for these trend rules")
+        for version, policy in historical:
+            with self.subTest(version=version, policy=policy):
+                report = incident_store.validate(c, version, self.trend, policy)
+                self.assertEqual(report["status"], "SUCCEEDED")
 
     def test_flagged_raw_and_excluded_policy_effect(self):
         c = self.conn
@@ -148,9 +166,16 @@ class IncidentPostgresTests(unittest.TestCase):
         august = incident_store.compare(c, date(2024, 8, 1), "PRINT_BOOK", "EXCLUDED")
         self.assertEqual(august["mom_status"], "MISSING_MONTH")
         self.assertIsNone(august["rolling_3m_sum"])
-        self.assertEqual(c.execute("""SELECT count(*) FROM ds.current_incident_books
-            WHERE month_start BETWEEN '2024-05-01' AND '2024-07-01'
-              AND excluded_checkouts IS NOT NULL""").fetchone()[0], 0)
+        groups = c.execute("""SELECT month_start,format_key,excluded,
+                bool_and(excluded_checkouts IS NOT DISTINCT FROM
+                         CASE WHEN NOT excluded THEN raw_checkouts END)
+            FROM ds.current_incident_books GROUP BY month_start,format_key,excluded""")
+        for month, fmt, excluded, values_match in groups:
+            with self.subTest(month=month, format=fmt):
+                expected = any(i.start_month <= month <= i.end_month and fmt in i.excluded_formats
+                               for i in self.incidents)
+                self.assertEqual(excluded, expected)
+                self.assertTrue(values_match)
         self.assertEqual(c.execute("""SELECT count(*) FROM ds.current_incident_books
             WHERE month_start='2024-08-01' AND format_key='PRINT_BOOK'
               AND excluded_mom IS NOT NULL""").fetchone()[0], 0)
@@ -170,7 +195,7 @@ class IncidentPostgresTests(unittest.TestCase):
                 with self.assertRaises(psycopg.Error):
                     with c.transaction():
                         c.execute(query, key)
-        self.assertEqual(incident_store.validate(c, *key)["overview_count"], 72)
+        self.assertEqual(incident_store.validate(c, *key)["overview_count"], len(self.overview))
 
     def test_sql_windows_and_ranks_reconcile_independently(self):
         c = self.conn
@@ -234,7 +259,7 @@ class IncidentPostgresTests(unittest.TestCase):
             incident_store.run(c, version="0" * 64)
         self.assertEqual(c.execute("""SELECT data_version,trend_rules_version,policy_version
             FROM ops.current_incident_run WHERE id=1""").fetchone(), pointer)
-        self.assertEqual(incident_store.validate(c, *pointer)["overview_count"], 72)
+        self.assertEqual(incident_store.validate(c, *pointer)["overview_count"], len(self.overview))
 
     def test_failed_run_cannot_be_current_and_truncate_is_blocked(self):
         c = self.conn
@@ -256,7 +281,7 @@ class IncidentPostgresTests(unittest.TestCase):
             with c.transaction():
                 c.execute("TRUNCATE ds.incident_books")
         self.assertEqual(incident_store.validate(c, self.version, self.trend,
-                                                  self.policy)["book_count"], 36000)
+                                                  self.policy)["book_count"], self.book_count)
 
     def test_failed_insert_rolls_back_and_keeps_pointer(self):
         c = self.conn

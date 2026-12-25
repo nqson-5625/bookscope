@@ -94,6 +94,10 @@ class TrendPostgresTests(unittest.TestCase):
         if row is None:
             raise AssertionError("current trend publication required")
         cls.version, cls.rules = row[0].strip(), row[1]
+        cls.overview = cls.conn.execute("""SELECT month_start,format_key,checkouts
+            FROM gold.monthly_overview WHERE data_version=%s""", (cls.version,)).fetchall()
+        cls.book_count = cls.conn.execute("""SELECT count(*) FROM gold.book_monthly_features
+            WHERE data_version=%s""", (cls.version,)).fetchone()[0]
 
     @classmethod
     def tearDownClass(cls):
@@ -102,9 +106,14 @@ class TrendPostgresTests(unittest.TestCase):
     def test_current_views_reconcile_to_gold_and_replay(self):
         c = self.conn
         report = validate(c, self.version, self.rules)
-        self.assertEqual((report["overview_count"], report["book_count"]), (72, 36000))
-        self.assertEqual(c.execute("SELECT count(*) FROM ds.current_overview_trends").fetchone()[0], 72)
-        self.assertEqual(c.execute("SELECT count(*) FROM ds.current_book_trends").fetchone()[0], 36000)
+        self.assertTrue(self.overview)
+        self.assertGreater(self.book_count, 0)
+        self.assertEqual((report["overview_count"], report["book_count"]),
+                         (len(self.overview), self.book_count))
+        self.assertCountEqual(c.execute("""SELECT month_start,format_key,checkouts
+            FROM ds.current_overview_trends""").fetchall(), self.overview)
+        self.assertEqual(c.execute("SELECT count(*) FROM ds.current_book_trends").fetchone()[0],
+                         self.book_count)
         mismatches = c.execute("""SELECT count(*) FROM ds.current_book_trends t
             JOIN gold.book_monthly_features g USING(data_version,book_record_key,month_start)
             WHERE t.checkouts IS DISTINCT FROM g.checkouts
@@ -178,7 +187,7 @@ class TrendPostgresTests(unittest.TestCase):
         with self.assertRaises(psycopg.Error):
             with c.transaction():
                 c.execute("TRUNCATE ds.book_trends")
-        self.assertEqual(validate(c, self.version, self.rules)["overview_count"], 72)
+        self.assertEqual(validate(c, self.version, self.rules)["overview_count"], len(self.overview))
 
     def test_failed_partial_insert_rolls_back_and_keeps_pointer(self):
         c = self.conn
