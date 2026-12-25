@@ -1,11 +1,7 @@
 # Decision Support
 
 `modules.decision_support` tạo **Review Priority List** cho book tuple trong
-cohort `SELECTED_DETAIL`. Đây là danh sách để nhân viên xem xét, không phải
-quyết định mua tự động. Thiết kế dựa trên [BookScope.pdf](BookScope.pdf), mục
-9.1–9.2: điểm có thành phần, cửa sổ bằng chứng, trạng thái độ tin cậy, lý do
-và giới hạn. Module đọc Gold, Trend và Incident đã công bố; không sửa các bảng
-nguồn hoặc suy đoán nguyên nhân biến động.
+cohort `SELECTED_DETAIL`. Nhân viên thư viện có thể xem điểm ưu tiên, thành phần, cửa sổ bằng chứng và lý do thiếu điểm. Module dùng Gold, Trend và Incident đã công bố. Quyết định mua thuộc về người phụ trách thư viện.
 
 ## Công thức khởi tạo
 
@@ -35,7 +31,7 @@ thiếu quan sát, mẫu số 0 hoặc tập so sánh nhỏ được thêm theo 
 
 ## Chính sách sự cố và độ tin cậy
 
-| Mode | Dữ liệu dùng cho score | Khi cửa sổ sáu tháng chạm kỳ incident |
+| Mode | Dữ liệu dùng cho score | Khi cửa sổ sáu tháng chạm kỳ sự cố của định dạng đang xét |
 | --- | --- | --- |
 | `RAW` | Gold gốc | Vẫn tính nếu đủ lịch sử; `reliability_status=CONTEXT`, ghi `INCIDENT_CONTEXT` |
 | `FLAGGED` (mặc định) | Gold gốc | `score=NULL`, `INSUFFICIENT_RELIABLE_DATA`; giữ context trong explanation |
@@ -46,9 +42,7 @@ bất kỳ tháng nào trong sáu tháng cho `INSUFFICIENT_HISTORY`. Mẫu số 
 trước bằng 0 cho `UNDEFINED_GROWTH` với score `NULL`, không ép tỷ lệ tăng vô
 hạn. Khi thiếu tháng trọng yếu, không phát score trông có vẻ chính xác. Mode
 `FLAGGED` và `EXCLUDED` có thể bắt đầu chấm lại khi cửa sổ đã rời kỳ sự cố;
-policy hiện hành làm score tạm dừng 05–12/2024 và trở lại từ 01/2025 cho các
-book đủ lịch sử. Những trạng thái này là kiểm tra độ tin cậy, không phải quy
-kết tác động của sự cố lên từng đầu sách.
+quy tắc này tạm ngừng chấm sách in và sách điện tử từ 05 đến 12/2024. Các khóa có đủ lịch sử được xét lại từ 01/2025. Sách nói nằm ngoài phạm vi sự cố. Trạng thái này phản ánh độ tin cậy của bằng chứng.
 
 ## Đầu ra và provenance
 
@@ -93,16 +87,16 @@ không chuyển con trỏ current nếu ba input không cùng phiên bản hiệ
 Chạy lại cùng input/config/code trả `REUSED`. Khi thay scoring code, công thức,
 ngưỡng hoặc config, tăng `score_version`; `replay` tính lại mà không chèn fact.
 
-## Kết quả chạy thử trên publication hiện hành
+## Kết quả MVP ngày 25/12/2026
 
-Gold `054b82c4b0f5be802d27f72d6537e480ba09aadef824206e6def46a3ee801fee`,
-Trend `trend_v3_2026_12_09`, Incident `incident_v4_2026_12_10` tạo 75.000
-decision rows (25 tháng × 1.000 tuple × 3 mode), trong đó 49.786 dòng có
-score: RAW 21.004, FLAGGED 14.391, EXCLUDED 14.391. Tháng 05–12/2024,
-FLAGGED/EXCLUDED không xuất score cho 8.000 book-months; RAW có 6.613 score
-nhưng mang `CONTEXT`. Kết quả `decision_v1_2026_12_10` có checksum
-`69426616533b6a713d47a6f66801d873dfe77be55fcceb8ffc5469215bf115f9`.
-Đây là kiểm tra chạy module, chưa phải kết luận rằng heuristic tốt hơn baseline.
+Với [bản công bố MVP](mvp_validation.md), `decision_v1_2026_12_10` tạo 75.000 dòng cho 25 tháng từ 12/2023 đến 12/2025, 1.000 khóa sách và ba chế độ. Có **48.028 dòng đủ điều kiện chấm điểm**.
 
-[Biên bản nghiệm thu ngày 11/12/2026](decision_acceptance_2026-12-11.md) ghi
-kết quả kiểm thử PostgreSQL, đối chiếu độc lập và phạm vi nghiệm thu.
+| Chế độ | Số dòng | Có điểm | Có điểm trong 05–12/2024 |
+| --- | ---: | ---: | ---: |
+| `RAW` | 25.000 | 18.512 | 5.421 |
+| `FLAGGED` | 25.000 | 14.758 | 1.667 |
+| `EXCLUDED` | 25.000 | 14.758 | 1.667 |
+
+Từ 05 đến 12/2024, cửa sổ sáu tháng còn chạm [kỳ sự cố](incident_awareness.md). Trong `FLAGGED` và `EXCLUDED`, 1.667 dòng có điểm đều thuộc `AUDIOBOOK`. Sách in và sách điện tử không có điểm trong các kỳ này.
+
+Xem [đánh giá hồi cứu](analytics_evaluation.md) để so sánh điểm tổng hợp với hai cách xếp hạng theo lượng mượn và tốc độ tăng trưởng.

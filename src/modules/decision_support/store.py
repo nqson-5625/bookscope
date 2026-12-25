@@ -12,6 +12,7 @@ from pathlib import Path
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
+from modules.book_formats import FORMATS
 from modules.incident_awareness import store as incident_store
 from modules.trend_analytics import store as trend_store
 from .analysis import ScorePolicy, load_policy, score_books
@@ -55,7 +56,7 @@ def result_digest(rows: list[dict]) -> str:
 
 def code_sha256() -> str:
     digest = sha256()
-    files = [MIGRATION, *(Path(__file__).parent.glob("*.py"))]
+    files = [MIGRATION, ROOT / "src/modules/book_formats.py", *Path(__file__).parent.glob("*.py")]
     for path in sorted(files):
         digest.update(str(path.relative_to(ROOT)).replace("\\", "/").encode() + b"\0")
         digest.update(path.read_bytes() + b"\0")
@@ -68,9 +69,6 @@ def _validate_policy_scope(policy: ScorePolicy) -> None:
         foundation["detail_selection"]["backtest_earliest_evaluation_month"] + "-01")
     if policy.earliest_month < earliest:
         raise ValueError("decision evaluation precedes cohort leakage gate")
-    months = trend_store._months()
-    if policy.earliest_month not in months or months.index(policy.earliest_month) < 5:
-        raise ValueError("decision evaluation needs six calendar months")
 
 
 def _identity(version: str, policy: ScorePolicy) -> tuple[str, str, str, str]:
@@ -100,7 +98,7 @@ def _source(conn, version: str, trend: str, incident: str) -> tuple[str, str, st
 
 
 def _incident_books(conn, version: str, trend: str, incident: str) -> dict[str, dict]:
-    months = trend_store._months()
+    months = trend_store._months(conn, version)
     expected = set(months)
     books: dict[str, dict] = {}
     with conn.cursor(row_factory=dict_row) as cur:
@@ -123,7 +121,9 @@ def _incident_books(conn, version: str, trend: str, incident: str) -> dict[str, 
 
 
 def _compute(conn, version: str, policy: ScorePolicy) -> list[dict]:
-    months = trend_store._months()
+    months = trend_store._months(conn, version)
+    if policy.earliest_month not in months or months.index(policy.earliest_month) < 5:
+        raise ValueError("decision evaluation needs six calendar months")
     books = _incident_books(conn, version, policy.trend_rules_version,
                             policy.incident_policy_version)
     base = {"data_version": version, "trend_rules_version": policy.trend_rules_version,
@@ -349,7 +349,7 @@ def compare(conn, key: str, month: date) -> dict:
 
 
 def top(conn, month: date, format_key: str, mode: str = "FLAGGED", k: int = 20) -> list[dict]:
-    if mode not in ("RAW", "FLAGGED", "EXCLUDED") or format_key not in ("EBOOK", "PRINT_BOOK"):
+    if mode not in ("RAW", "FLAGGED", "EXCLUDED") or format_key not in FORMATS:
         raise ValueError("invalid decision mode or format")
     if type(k) is not int or not 1 <= k <= 100:
         raise ValueError("top k must be between 1 and 100")

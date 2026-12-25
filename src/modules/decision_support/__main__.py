@@ -11,6 +11,7 @@ import sys
 from dotenv import load_dotenv
 import psycopg
 
+from modules.book_formats import FORMATS
 from modules.bronze_loading import connect_database
 from .store import CONFIG, ROOT, compare, explain, migrate, replay, run, status, top, validate
 
@@ -51,7 +52,7 @@ def main(argv: list[str] | None = None) -> int:
     ranking = commands.add_parser("top", help="Show scored cohort candidates")
     ranking.add_argument("--month", required=True)
     ranking.add_argument("--format", dest="format_key", required=True,
-                         choices=("EBOOK", "PRINT_BOOK"))
+                         choices=sorted(FORMATS))
     ranking.add_argument("--mode", choices=("RAW", "FLAGGED", "EXCLUDED"),
                          default="FLAGGED")
     ranking.add_argument("--k", type=int, default=20)
