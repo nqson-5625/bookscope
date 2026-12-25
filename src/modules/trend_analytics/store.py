@@ -11,13 +11,15 @@ from pathlib import Path
 
 from psycopg.rows import dict_row
 
+from modules.book_formats import FORMATS
+from modules.periods import PeriodScope, SELECTED
+
 from .analysis import analyze_series, load_policy
 
 
 ROOT = Path(__file__).resolve().parents[3]
 MIGRATION = ROOT / "sql/trend_analytics/001_trends.sql"
 CONFIG = ROOT / "configs/trend_analytics.json"
-FOUNDATION = ROOT / "configs/project_foundation.json"
 OVERVIEW_COLUMNS = ("data_version", "rules_version", "scope_id", "month_start",
                     "format_key", "checkouts", "growth_3m", "growth_status",
                     "trend_label", "history_months", "baseline_median", "baseline_mad",
@@ -54,26 +56,21 @@ def result_digest(overview: list[dict], books: list[dict]) -> str:
 
 def code_sha256() -> str:
     digest = sha256()
-    files = [MIGRATION, *(Path(__file__).parent.glob("*.py"))]
+    files = [MIGRATION, ROOT / "src/modules/book_formats.py", *Path(__file__).parent.glob("*.py")]
     for path in sorted(files):
         digest.update(str(path.relative_to(ROOT)).replace("\\", "/").encode() + b"\0")
         digest.update(path.read_bytes() + b"\0")
     return digest.hexdigest()
 
 
-def _months() -> list[date]:
-    scope = json.loads(FOUNDATION.read_text(encoding="utf-8"))
-    start, end = scope["period_start"], scope["period_end"]
-    first = date.fromisoformat(start + "-01")
-    last = date.fromisoformat(end + "-01")
-    months = []
-    year, month = first.year, first.month
-    while (year, month) <= (last.year, last.month):
-        months.append(date(year, month, 1))
-        year, month = year + (month == 12), month % 12 + 1
-    if len(months) != 36:
-        raise ValueError("trend contract requires 36 contiguous months")
-    return months
+def _months(conn, version: str) -> list[date]:
+    with conn.cursor(row_factory=dict_row) as cur:
+        rows = cur.execute("""SELECT month_start, stream, scope_id
+            FROM ops.publication_snapshots WHERE data_version=%s""", (version,)).fetchall()
+    period = PeriodScope.from_selection(rows)
+    if period.detail_scope != SELECTED:
+        raise ValueError("optional cohort analytics require SELECTED_DETAIL")
+    return [date.fromisoformat(month + "-01") for month in period.months]
 
 
 def _gold_rows(conn, version: str, months: list[date]) -> tuple[dict, dict]:
@@ -90,20 +87,19 @@ def _gold_rows(conn, version: str, months: list[date]) -> tuple[dict, dict]:
     by_format: dict[str, dict[date, int]] = defaultdict(dict)
     for row in overview:
         format_key, month = row["format_key"], row["month_start"]
-        if (format_key not in ("EBOOK", "PRINT_BOOK") or month not in expected
+        if (format_key not in FORMATS or month not in expected
                 or month in by_format[format_key] or row["checkouts"] < 0):
             raise ValueError("invalid Gold overview grain or checkouts")
         by_format[format_key][month] = row["checkouts"]
-    if (set(by_format) != {"EBOOK", "PRINT_BOOK"}
-            or any(set(series) != expected for series in by_format.values())
-            or len(overview) != 2 * len(months)):
-        raise ValueError("Gold overview must contain both formats in all 36 months")
+    if {row["month_start"] for row in overview} != expected:
+        raise ValueError("Gold overview must cover every selected month")
     by_book: dict[str, dict] = {}
     for row in books:
         key, month = row["book_record_key"].strip(), row["month_start"]
         item = by_book.setdefault(key, {"format_key": row["format_key"], "values": {}})
         if (not key or month not in expected or month in item["values"]
                 or row["format_key"] not in by_format
+                or (row["observed"] and month not in by_format[row["format_key"]])
                 or row["format_key"] != item["format_key"]
                 or row["observed"] != (row["checkouts"] is not None)
                 or (row["checkouts"] is not None and row["checkouts"] < 0)):
@@ -115,13 +111,16 @@ def _gold_rows(conn, version: str, months: list[date]) -> tuple[dict, dict]:
 
 
 def _compute(conn, version: str, rules: str, config: dict) -> tuple[list[dict], list[dict]]:
-    months = _months()
+    months = _months(conn, version)
     by_format, by_book = _gold_rows(conn, version, months)
     overview_rows = []
     for format_key in sorted(by_format):
-        values = [by_format[format_key][month] for month in months]
+        # Keep gaps in the calendar for rolling metrics, emitting only source pairs.
+        values = [by_format[format_key].get(month) for month in months]
         for month, value, metrics in zip(months, values,
                                           analyze_series(values, load_policy(config, "overview"))):
+            if value is None:
+                continue
             overview_rows.append({"data_version": version, "rules_version": rules,
                                   "scope_id": "ALL_ELIGIBLE_AGG", "month_start": month,
                                   "format_key": format_key, "checkouts": value, **metrics})
