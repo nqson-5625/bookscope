@@ -38,11 +38,13 @@ def _format_stats(conn: Connection, contract_version: str) -> tuple[dict, dict]:
                     coalesce(sum(checkouts), 0) AS checkouts,
                     coalesce(sum(source_row_count), 0) AS source_rows
                 FROM silver.overview_groups WHERE contract_version = %s
+                  AND snapshot_id IN (SELECT snapshot_id FROM silver.int_snapshot_selection)
                 GROUP BY 1, 2
                 UNION ALL
                 SELECT snapshot_id, format_key, count(*)::bigint,
                     coalesce(sum(checkouts), 0), 0::numeric
                 FROM silver.detail_records WHERE contract_version = %s
+                  AND snapshot_id IN (SELECT snapshot_id FROM silver.int_snapshot_selection)
                 GROUP BY 1, 2
             ) AS grouped GROUP BY 1, 2
         """, (contract_version, contract_version))
@@ -52,22 +54,26 @@ def _format_stats(conn: Connection, contract_version: str) -> tuple[dict, dict]:
 
 def _silver_duplicate_count(conn: Connection, contract_version: str) -> int:
     return conn.execute("""
+        WITH selected AS (SELECT snapshot_id FROM silver.int_snapshot_selection)
         SELECT count(*) FROM (
             SELECT snapshot_id FROM silver.overview_groups
-            WHERE contract_version = %s GROUP BY snapshot_id, source_row_number
+            WHERE contract_version = %s AND snapshot_id IN (SELECT snapshot_id FROM selected)
+            GROUP BY snapshot_id, source_row_number
             HAVING count(*) > 1
             UNION ALL
             SELECT snapshot_id FROM silver.overview_groups
-            WHERE contract_version = %s
+            WHERE contract_version = %s AND snapshot_id IN (SELECT snapshot_id FROM selected)
             GROUP BY snapshot_id, materialtype_raw, usageclass_raw
             HAVING count(*) > 1
             UNION ALL
             SELECT snapshot_id FROM silver.detail_records
-            WHERE contract_version = %s GROUP BY snapshot_id, source_row_number
+            WHERE contract_version = %s AND snapshot_id IN (SELECT snapshot_id FROM selected)
+            GROUP BY snapshot_id, source_row_number
             HAVING count(*) > 1
             UNION ALL
             SELECT snapshot_id FROM silver.detail_records
-            WHERE contract_version = %s GROUP BY snapshot_id, source_id
+            WHERE contract_version = %s AND snapshot_id IN (SELECT snapshot_id FROM selected)
+            GROUP BY snapshot_id, source_id
             HAVING count(*) > 1
         ) AS duplicates
     """, (contract_version,) * 4).fetchone()[0]

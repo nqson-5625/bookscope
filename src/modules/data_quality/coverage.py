@@ -1,15 +1,17 @@
-"""Selected cohort coverage and configured period freshness metrics."""
+"""Per-format detail coverage and freshness against the resolved end month."""
 
 from __future__ import annotations
 
 from collections import defaultdict
+
+from modules.periods import FULL, SELECTED
 
 from .metrics import record_metric
 
 
 def record_coverage(results: list[dict], selection: list[dict],
                     expected_formats: dict, silver_stats: dict,
-                    period_end: str) -> None:
+                    period_end: str, detail_scope: str = SELECTED) -> None:
     # Cohort coverage is contextual. A selected subset larger than its overview
     # universe is a consistency failure, evaluated within the same month/format.
     by_month = defaultdict(dict)
@@ -27,6 +29,16 @@ def record_coverage(results: list[dict], selection: list[dict],
             detail = silver_stats.get((detail_id, fmt))
             universe = int(overview["checkouts"]) if overview else 0
             selected = int(detail["checkouts"]) if detail else 0
+            if detail_scope == FULL:
+                for code, expected, actual in (
+                    ("FULL_DETAIL_CHECKOUTS", universe, selected),
+                    ("FULL_DETAIL_ROWS", int(overview["source_rows"]) if overview else 0,
+                     int(detail["rows"]) if detail else 0),
+                ):
+                    record_metric(results, code, "BLOCK", expected == actual,
+                                  stream="book_details", month_start=month, snapshot_id=detail_id,
+                                  format_key=fmt, expected=expected, observed=actual)
+                continue
             record_metric(results, "COHORT_COVERAGE_BOUND", "BLOCK", selected <= universe,
                           stream="book_details", month_start=month, snapshot_id=detail_id,
                           format_key=fmt, expected=universe, observed=selected)
