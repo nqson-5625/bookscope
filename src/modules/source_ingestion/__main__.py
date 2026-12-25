@@ -1,4 +1,4 @@
-"""CLI for Seattle monthly overview and selected-detail extraction."""
+"""CLI for Seattle monthly overview and book detail extraction."""
 
 import argparse
 import hashlib
@@ -9,8 +9,11 @@ import sys
 
 from dotenv import load_dotenv
 
+from modules.periods import SELECTED, add_period_args, offline_period, resolve_period
+
+from .selection import cohort_file, latest_source_month
 from .ingest import (SodaClient, audit_range, ingest_cohort, ingest_month,
-                     iter_periods, latest_usable_snapshot)
+                     latest_usable_snapshot)
 
 
 def main(argv=None) -> int:
@@ -22,10 +25,9 @@ def main(argv=None) -> int:
     parser.add_argument("--raw-root", type=Path, default=Path("data/raw/seattle_checkouts"))
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("cohort", help="Fetch and freeze the 2023 selected cohort")
-    sub.add_parser("audit", help="Verify all 36 configured months offline")
+    add_period_args(sub.add_parser("audit", help="Verify the specified range offline"))
     run = sub.add_parser("run", help="Extract one or more months")
-    run.add_argument("--start", help="First month, YYYY-MM")
-    run.add_argument("--end", help="Last month, YYYY-MM")
+    add_period_args(run)
     run.add_argument("--stream", choices=("overview", "detail", "both"), default="both")
     run.add_argument("--page-size", type=int)
     run.add_argument("--title-batch-size", type=int)
@@ -49,8 +51,9 @@ def main(argv=None) -> int:
         "ingestion_sha256": hashlib.sha256(ingestion_bytes).hexdigest(),
     }
     config_sha = hashlib.sha256(config_bytes + b"\n" + ingestion_bytes).hexdigest()
-    cohort_path = args.raw_root / "cohort_2023.jsonl"
+    cohort_path = None
     if args.command == "audit":
+        config = offline_period(config, args).apply(config)
         result = audit_range(args.raw_root, config, config_sha)
         output = args.raw_root / "ingestion_audit.json"
         output.parent.mkdir(parents=True, exist_ok=True)
@@ -58,17 +61,26 @@ def main(argv=None) -> int:
         print(json.dumps({"status": result["status"], "issues": len(result["issues"]),
                           "report": str(output)}, ensure_ascii=False))
         return 0 if result["status"] == "PASS" else 2
-    client = SodaClient(config["source_url"], os.environ.get("SOCRATA_APP_TOKEN", ""))
+    # A pinned range can be refreshed offline when every Raw snapshot is reusable.
+    client = None
+
+    def source():
+        nonlocal client
+        if client is None:
+            client = SodaClient(config["source_url"], os.environ.get("SOCRATA_APP_TOKEN", ""))
+        return client
+
     if args.command == "cohort":
-        print(json.dumps(ingest_cohort(client, config, cohort_path), ensure_ascii=False))
+        print(json.dumps(ingest_cohort(source(), config, cohort_file(args.raw_root, config)), ensure_ascii=False))
         return 0
-    start = args.start or config["period_start"]
-    end = args.end or config["period_end"]
-    periods = list(iter_periods(start, end))
-    if periods[0] < config["period_start"] or periods[-1] > config["period_end"]:
-        raise ValueError("requested range outside configured range")
-    if args.stream in ("detail", "both") and not cohort_path.exists():
-        ingest_cohort(client, config, cohort_path)
+    scope = resolve_period(config, args.start, args.end, args.detail_scope,
+                           latest=lambda ceiling: latest_source_month(source(), ceiling))
+    config = scope.apply(config)
+    periods = scope.months
+    if scope.detail_scope == SELECTED and args.stream in ("detail", "both"):
+        cohort_path = cohort_file(args.raw_root, config)
+        if not cohort_path.exists():
+            ingest_cohort(source(), config, cohort_path)
     for period in periods:
         overview = None
         for stream in (("monthly_overview", "book_details") if args.stream == "both"
@@ -85,7 +97,7 @@ def main(argv=None) -> int:
                                  ensure_ascii=False), flush=True)
                 continue
             print(f"Extracting {period} {stream}", file=sys.stderr, flush=True)
-            result = ingest_month(client, config, period, args.raw_root, config_sha,
+            result = ingest_month(source(), config, period, args.raw_root, config_sha,
                                   stream=stream, cohort_path=cohort_path,
                                   page_size=(args.page_size if args.page_size is not None
                                              else config["page_size"]),

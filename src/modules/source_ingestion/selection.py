@@ -5,9 +5,9 @@ from __future__ import annotations
 import hashlib
 import json
 from pathlib import Path
-import re
 
-from modules.project_foundation.profile import cohort_query
+from modules.periods import iter_periods
+from modules.project_foundation.profile import MATERIAL_CODE, cohort_query
 from modules.raw_snapshot.schema import cohort_key as _cohort_key
 from modules.raw_snapshot.schema import parse_nonnegative as _number
 from modules.raw_snapshot.schema import parse_period as _period
@@ -16,14 +16,31 @@ from .client import SodaClient
 
 DETAIL_FIELDS = ("title", "creator", "materialtype", "checkouttype")
 
-def iter_periods(start: str, end: str):
-    first, last = _period(start), _period(end)
-    if first > last:
-        raise ValueError("period_start is after period_end")
-    year, month = first
-    while (year, month) <= last:
-        yield f"{year:04d}-{month:02d}"
-        year, month = year + (month == 12), month % 12 + 1
+
+def cohort_file(root: Path, config: dict) -> Path:
+    year = config["detail_selection"]["selection_start"][:4]
+    version = config["mapping_version"]
+    if not MATERIAL_CODE.fullmatch(version):
+        raise ValueError("invalid cohort mapping version")
+    # Keep the original, already published cohort available for replay.
+    suffix = "" if version == "v1_2026_11_02" else f"_{version}"
+    return root / f"cohort_{year}{suffix}.jsonl"
+
+
+def latest_source_month(client: SodaClient, ceiling: str) -> str:
+    """Most recent published checkout month strictly before the current Seattle month."""
+    year, month = _period(ceiling)
+    rows = client.query(
+        "SELECT checkoutyear, checkoutmonth, count(*) AS row_count "
+        f"WHERE (checkoutyear < {year} OR (checkoutyear = {year} AND checkoutmonth <= {month})) "
+        "GROUP BY checkoutyear, checkoutmonth ORDER BY checkoutyear DESC, checkoutmonth DESC LIMIT 1")
+    if len(rows) != 1 or not _number(rows[0].get("row_count"), "row_count"):
+        raise ValueError("SPL returned no closed source month")
+    row = rows[0]
+    value = f"{_number(row['checkoutyear'], 'year'):04d}-{_number(row['checkoutmonth'], 'month'):02d}"
+    if _period(value) > (year, month):
+        raise ValueError("SPL month exceeds closed month")
+    return value
 
 
 def _literal(value: str) -> str:
@@ -35,7 +52,7 @@ def _literal(value: str) -> str:
 def _codes(config: dict) -> list[str]:
     mapping = config["book_material_type_map"]
     if (not isinstance(mapping, dict) or not mapping
-            or any(not isinstance(x, str) or not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*", x)
+            or any(not isinstance(x, str) or not MATERIAL_CODE.fullmatch(x)
                    or not isinstance(format_key, str) or not format_key
                    for x, format_key in mapping.items())):
         raise ValueError("invalid book_material_type_map")
@@ -103,7 +120,8 @@ def ingest_cohort(client: SodaClient, config: dict, output: Path) -> dict:
     seen = set()
     for row in rows:
         key = tuple(row.get(x) for x in DETAIL_FIELDS)
-        if not isinstance(key[0], str) or not key[0].strip() or key in seen:
+        if (not isinstance(key[0], str) or not key[0].strip()
+                or key[2] not in config["book_material_type_map"] or key in seen):
             raise ValueError("invalid or duplicate cohort tuple")
         _number(row.get("annual_checkouts"), "annual_checkouts")
         seen.add(key)
