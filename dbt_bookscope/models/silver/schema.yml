@@ -2,7 +2,7 @@ version: 2
 
 models:
   - name: format_map
-    description: Exact five-code book eligibility mapping, versioned with the Silver contract.
+    description: Eight exact SPL codes mapped to four formats and three book families.
     columns:
       - name: materialtype_raw
         data_tests: [not_null, unique]
@@ -11,7 +11,7 @@ models:
           - not_null
           - accepted_values:
               arguments:
-                values: ['PRINT_BOOK', 'EBOOK']
+                values: ['PRINT_BOOK', 'EBOOK', 'AUDIOBOOK', 'COMIC']
   - name: overview_groups
     description: Valid monthly source aggregate groups, one Bronze group per snapshot and source row.
     columns:

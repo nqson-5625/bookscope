@@ -19,11 +19,11 @@ select
   '{{ var("silver_contract_version") }}'::text as contract_version,
   expected_period_scopes, passed_period_scopes, missing_snapshots, blocked_snapshots,
   case
-    when expected_period_scopes = (
+    when expected_period_scopes > 0 and expected_period_scopes = (
       select count(*) * 2
       from generate_series(
-        '{{ var("silver_period_start") }}'::date,
-        '{{ var("silver_period_end") }}'::date,
+        {{ period_date('start') }},
+        {{ period_date('end') }},
         interval '1 month'
       ) as periods(month_start)
     ) and expected_period_scopes = passed_period_scopes

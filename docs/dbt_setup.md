@@ -27,7 +27,7 @@ và `--profiles-dir` sau lệnh dbt.
 `bronze.snapshot_load_reconciliation`. Model dòng hợp lệ trong `models/silver/`
 chỉ đọc snapshot mới nhất đã qua gate; model quality ghi cả snapshot bị chặn
 theo [Silver contract](silver_contract.md).
-Chạy `python -m modules.silver_transformation run` để kiểm tra Raw audit và
+Python truyền `resolved_period_start`, `resolved_period_end`, `detail_scope` và mapping vào dbt. Thiếu khoảng tháng sẽ chặn gate. Chạy `python -m modules.silver_transformation run` để kiểm tra Raw audit và
 manifest đăng ký trước `dbt build`; xem [hướng dẫn Silver](silver_transformation.md).
 `dbt debug` xác nhận cấu hình/kết nối, `dbt parse` và `dbt ls` xác nhận source.
 
@@ -41,11 +41,8 @@ schema staging theo `gold_stage_schema`; giá trị mặc định cho lệnh dbt
 công là `gold_sandbox`. Runner đặt `gold_stage_<build_id>` rồi công bố vào
 schema `gold` sau khi đối soát. Silver vẫn ở `silver`; các môi trường khác
 giữ tiền tố target schema. Gold chỉ đọc hai dbt sources
-`silver.dq_approved_*` cùng 72 snapshot đã pin. Chạy Gold qua
+`silver.dq_approved_*` cùng các snapshot đã chốt cho [phạm vi của run](stage1_period_scope.md). Chạy Gold qua
 [Python runner](gold_analytics_marts.md), vì lệnh dbt riêng lẻ không thực
 hiện publication gate.
 
-Ngày 03/11/2026 trên PostgreSQL local: `dbt debug` trả `All checks passed!`,
-adapter `postgres=1.10.0`, `Connection test: OK connection ok`. Không có thao
-tác sửa dữ liệu khi chạy debug/parse/ls. `dbt parse` thành công, `dbt ls`
-nhận diện 4 sources, và `dbt test --select 'source:*'` đạt 14/14 tests.
+Xem [kết quả kiểm tra MVP](mvp_validation.md) và [quy tắc chấp nhận bằng chứng dbt](data_quality.md).
