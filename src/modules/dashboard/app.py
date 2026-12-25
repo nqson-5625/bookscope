@@ -18,7 +18,7 @@ LOGGER = logging.getLogger(__name__)
 
 def main() -> None:
     load_dotenv(ROOT / ".env")
-    st.set_page_config(page_title="BookScope · Seattle Public Library", layout="wide",
+    st.set_page_config(page_title="BookScope - Seattle Public Library", layout="wide",
                        page_icon=":material/auto_stories:")
     st.html(Path(__file__).with_name("style.css"))
     try:

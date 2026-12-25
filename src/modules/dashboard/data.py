@@ -8,10 +8,7 @@ from uuid import UUID
 from psycopg.rows import dict_row
 
 from modules.bronze_loading import connect_database
-
-
-OVERVIEW = "ALL_ELIGIBLE_AGG"
-DETAIL = "SELECTED_DETAIL"
+from modules.periods import OVERVIEW, SELECTED as DETAIL
 
 
 @dataclass(frozen=True)
@@ -24,6 +21,7 @@ class Publication:
     incident: str | None = None
     score: str | None = None
     waiting_for_decision: bool = False
+    detail_scope: str = DETAIL
 
     @property
     def decision_key(self):
@@ -44,18 +42,23 @@ def publication() -> Publication | None:
 
 
 def resolve_publication(cur) -> Publication | None:
-    """Follow the complete Decision pointer, with current Gold as a bootstrap fallback."""
+    """Keep a Decision fallback only within the same cohort calendar."""
     relations = cur.execute("""SELECT to_regclass('ops.current_publication') AS gold,
         to_regclass('ops.current_trend_run') AS trend,
         to_regclass('ops.current_incident_run') AS incident,
         to_regclass('ops.current_decision_run') AS decision""").fetchone()
     if relations["gold"] is None:
         return None
-    gold = cur.execute("""SELECT p.data_version,p.dq_run_id,p.published_at,p.output_sha256
+    gold = cur.execute("""SELECT p.data_version,p.dq_run_id,p.published_at,p.output_sha256,
+        (SELECT DISTINCT scope_id FROM ops.publication_snapshots
+         WHERE data_version=p.data_version AND stream='book_details') AS detail_scope
         FROM ops.current_publication c JOIN ops.data_publications p USING (data_version)
         WHERE c.id=1 AND p.status='PUBLISHED'""").fetchone()
     if gold is None:
         return None
+    if gold["detail_scope"] != DETAIL:
+        return Publication(gold["data_version"], gold["data_version"], gold["dq_run_id"],
+                           gold["published_at"], detail_scope=gold["detail_scope"])
     if all(relations[name] for name in ("trend", "incident", "decision")):
         complete = cur.execute("""SELECT d.data_version,p.dq_run_id,p.published_at,
                 d.trend_rules_version AS trend,d.incident_policy_version AS incident,
@@ -82,7 +85,11 @@ def resolve_publication(cur) -> Publication | None:
                 AND p.output_sha256=t.gold_output_sha256 AND p.output_sha256=i.gold_output_sha256
                 AND p.output_sha256=d.gold_output_sha256 AND t.result_sha256=i.trend_result_sha256
                 AND t.result_sha256=d.trend_result_sha256 AND i.result_sha256=d.incident_result_sha256
-        """).fetchone()
+                AND (SELECT array_agg(month_start ORDER BY month_start) FROM ops.publication_snapshots
+                     WHERE data_version=d.data_version AND stream='book_details')
+                  = (SELECT array_agg(month_start ORDER BY month_start) FROM ops.publication_snapshots
+                     WHERE data_version=%s AND stream='book_details')
+        """, (gold["data_version"],)).fetchone()
         if complete:
             return Publication(current_gold=gold["data_version"], **complete)
 
@@ -173,11 +180,11 @@ def book_history(pin: Publication, book_key: str, end: date, window: int) -> lis
             FROM gold.book_monthly_features f
             LEFT JOIN gold.book_monthly_stats s ON s.data_version=f.data_version
                 AND s.book_record_key=f.book_record_key AND s.month_start=f.month_start
-                AND s.format_key=f.format_key AND s.scope_id='SELECTED_DETAIL'
+                AND s.format_key=f.format_key AND s.scope_id=%s
             {trend_join}
             WHERE f.data_version=%s AND f.book_record_key=%s AND f.month_start<=%s
             ORDER BY f.month_start DESC LIMIT %s
-        """, (*params, pin.data_version, book_key, end, window)).fetchall()[::-1]
+        """, (pin.detail_scope, *params, pin.data_version, book_key, end, window)).fetchall()[::-1]
 
 
 DECISION_FILTER = "(s.data_version,s.trend_rules_version,s.incident_policy_version,s.score_version)=(%s,%s,%s,%s)"

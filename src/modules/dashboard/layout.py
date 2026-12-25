@@ -12,7 +12,7 @@ from modules.dashboard.presentation import (
 
 
 SECTIONS = {
-    "overview": ("Tổng quan", "Xem lượt mượn từng tháng và so sánh sách in với sách điện tử."),
+    "overview": ("Tổng quan", "Xem lượt mượn từng tháng và so sánh các định dạng sách."),
     "books": ("Sách & Xếp hạng", "Tìm sách, tác giả và xem những cuốn được mượn nhiều nhất."),
     "decision": ("Hỗ trợ quyết định", "Xem những cuốn sách được ưu tiên và cách tính điểm cho từng bản ghi."),
     "reliability": ("Độ tin cậy dữ liệu", "Kiểm tra chất lượng dữ liệu, các kỳ có sự cố và lịch sử xử lý."),
@@ -56,8 +56,8 @@ def header(pin: data.Publication | None) -> None:
           <button class="bs-close" popovertarget="bs-about" aria-label="Đóng">×</button>
           <h2>Giới thiệu BookScope</h2>
           <p>BookScope phân tích lượt mượn sách tại Thư viện Công cộng Seattle.
-          Tổng quan bao gồm toàn bộ lượt mượn đủ điều kiện. Xếp hạng và điểm ưu tiên
-          chỉ áp dụng cho nhóm sách đã chọn (cohort).</p>
+          Tổng quan bao gồm toàn bộ lượt mượn đủ điều kiện. Xếp hạng theo phạm vi chi tiết của phiên bản.
+          Điểm ưu tiên chỉ áp dụng cho nhóm sách đã chọn (cohort).</p>
           <h3>Phiên bản đang đọc</h3><dl>{versions}</dl>
         </aside>""")
 
@@ -92,11 +92,11 @@ def landing(pin: data.Publication) -> None:
         </section>""")
     if months:
         start, end = months[0], months[-1]
-        count = totals(rows, FORMATS, start, end)[0]
+        count = totals(rows, FORMATS, start, end, all_eligible=True)[0]
         with st.container(key="featured"):
             st.metric("Tổng lượt mượn", number(count))
-            st.caption(f"{month_label(start)} – {month_label(end)} · Sách điện tử và sách in · {data.OVERVIEW}")
-            checkout_chart(monthly_totals(rows, FORMATS, start, end), data.incidents(pin))
+            st.caption(f"{month_label(start)} – {month_label(end)} - Tất cả định dạng - {data.OVERVIEW}")
+            checkout_chart(monthly_totals(rows, FORMATS, start, end, all_eligible=True), data.incidents(pin))
             st.html('<a class="bs-action" href="./overview">Xem toàn bộ xu hướng →</a>')
 
 
