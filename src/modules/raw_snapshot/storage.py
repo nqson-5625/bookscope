@@ -9,7 +9,7 @@ import json
 from pathlib import Path
 from uuid import uuid4
 
-from .schema import parse_period
+from modules.periods import SELECTED, parse_period, scope_for
 
 def snapshot_dir(root: Path, stream: str, period: str, snapshot_id: str) -> Path:
     year, month = parse_period(period)
@@ -19,12 +19,12 @@ def snapshot_dir(root: Path, stream: str, period: str, snapshot_id: str) -> Path
 
 
 def start_snapshot(root: Path, stream: str, period: str,
-                   metadata: dict) -> tuple[Path, dict]:
+                   metadata: dict, *, detail_scope: str = SELECTED) -> tuple[Path, dict]:
     """Create a WRITING snapshot without interpreting extraction metadata."""
     snapshot_id = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ") + "-" + uuid4().hex[:8]
     manifest = {
         "snapshot_id": snapshot_id, "status": "WRITING", "stream": stream,
-        "period": period, "scope_id": "ALL_ELIGIBLE_AGG" if stream == "monthly_overview" else "SELECTED_DETAIL",
+        "period": period, "scope_id": scope_for(stream, detail_scope),
         "extracted_at_utc": datetime.now(timezone.utc).isoformat(),
         "queries": [], "pages": [], "parts": [], "row_count": 0, "checkouts": 0,
     }
