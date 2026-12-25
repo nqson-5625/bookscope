@@ -48,6 +48,8 @@ def run_dbt(pin: Pin) -> dict:
     target = artifact_dir(pin)
     target.mkdir(parents=True, exist_ok=False)
     vars_ = {
+        **pin.period.variables(),
+        "gold_identity_version": pin.identity_version,
         "gold_build_id": str(pin.build_id),
         "gold_stage_token": stage_token(pin),
         "gold_stage_schema": stage_schema(pin),

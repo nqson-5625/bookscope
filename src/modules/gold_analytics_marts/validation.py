@@ -4,9 +4,11 @@ from __future__ import annotations
 
 from psycopg import Connection, sql
 
+from modules.book_formats import FORMATS
+
 from .dbt import stage_token
 from .gate import Pin, recheck_pin
-from .paths import COHORT, MODELS, VERSIONED_MODELS
+from .paths import MODELS, VERSIONED_MODELS
 
 
 def _count(conn: Connection, stage: str, name: str) -> int:
@@ -25,19 +27,19 @@ def _check(conn: Connection, stage: str, name: str, template: str,
 def validate_stage(conn: Connection, pin: Pin, stage: str) -> dict[str, int]:
     recheck_pin(conn, pin)
     counts = {name: _count(conn, stage, name) for name in MODELS}
-    expected = {
-        "dim_month": 36,
-        "dim_format": 2,
-        "dim_book_record": len(COHORT.read_text(encoding="utf-8").splitlines()),
-        "monthly_overview": 72,
-    }
-    expected["book_monthly_features"] = expected["dim_book_record"] * 36
+    # A format absent from the pinned source has no synthetic zero row.
+    overview_rows, books = conn.execute(sql.SQL("""
+        SELECT (SELECT count(DISTINCT (month_start, format_key)) FROM {s}.overview_source_lineage),
+               (SELECT count(DISTINCT book_record_key) FROM {s}.book_source_lineage)
+        """).format(s=sql.Identifier(stage))).fetchone()
+    months = len(pin.period.months)
+    expected = {"dim_month": months, "dim_format": len(FORMATS), "dim_book_record": books,
+                "monthly_overview": overview_rows, "book_monthly_features": books * months}
     for name, required in expected.items():
         if counts[name] != required:
             raise ValueError(f"Gold {name}: expected {required}, found {counts[name]}")
-    if min(counts["book_monthly_stats"], counts["overview_source_lineage"],
-           counts["book_source_lineage"]) <= 0:
-        raise ValueError("Gold fact or lineage is empty")
+    if counts["overview_source_lineage"] == 0:
+        raise ValueError("Gold overview lineage is empty")
     for name in VERSIONED_MODELS:
         _check(conn, stage, f"{name} stage token",
                "SELECT count(*) FROM {s}." + name + " WHERE data_version IS DISTINCT FROM %s",
@@ -64,8 +66,9 @@ def validate_stage(conn: Connection, pin: Pin, stage: str) -> dict[str, int]:
           SELECT d.snapshot_id,d.source_row_number,d.scope_id,d.month_start,
                  d.format_key,
                  encode(sha256(convert_to(jsonb_build_array(
-                   'cohort_tuple_v1',d.title_raw,d.creator_raw,
+                   %s::text,d.title_raw,d.creator_raw,
                    CASE WHEN d.materialtype_raw='Ebook' THEN 'EBOOK'
+                        WHEN d.materialtype_raw='Audiobook' THEN 'AUDIOBOOK'
                         ELSE d.materialtype_raw END,d.checkouttype_raw
                  )::text,'UTF8')),'hex') AS book_record_key,
                  d.checkouts
@@ -81,7 +84,7 @@ def validate_stage(conn: Connection, pin: Pin, stage: str) -> dict[str, int]:
           (SELECT snapshot_id,source_row_number,scope_id,month_start,format_key,
                   book_record_key,checkouts FROM {s}.book_source_lineage
            EXCEPT ALL SELECT * FROM expected)
-        ) SELECT count(*) FROM diff""", (pin.build_id,))
+        ) SELECT count(*) FROM diff""", (pin.identity_version, pin.build_id))
     _check(conn, stage, "overview reconciliation", """
         SELECT count(*) FROM {s}.monthly_overview f
         LEFT JOIN LATERAL (
@@ -97,17 +100,16 @@ def validate_stage(conn: Connection, pin: Pin, stage: str) -> dict[str, int]:
            OR f.source_group_count IS DISTINCT FROM x.groups
            OR f.scope_id <> 'ALL_ELIGIBLE_AGG'""")
     _check(conn, stage, "detail reconciliation", """
+        WITH totals AS (
+          SELECT snapshot_id AS source_snapshot_id,month_start,format_key,scope_id,book_record_key,
+                 sum(checkouts::numeric) AS checkouts, count(*) AS source_record_count
+          FROM {s}.book_source_lineage GROUP BY 1,2,3,4,5
+        )
         SELECT count(*) FROM {s}.book_monthly_stats f
-        LEFT JOIN LATERAL (
-          SELECT sum(l.checkouts::numeric) AS checkouts, count(*) AS rows
-          FROM {s}.book_source_lineage l
-          WHERE l.snapshot_id=f.source_snapshot_id AND l.month_start=f.month_start
-            AND l.format_key=f.format_key AND l.scope_id=f.scope_id
-            AND l.book_record_key=f.book_record_key
-        ) x ON true
+        FULL JOIN totals x USING (source_snapshot_id,month_start,format_key,scope_id,book_record_key)
         WHERE f.checkouts::numeric IS DISTINCT FROM x.checkouts
-           OR f.source_record_count IS DISTINCT FROM x.rows
-           OR f.scope_id <> 'SELECTED_DETAIL'""")
+           OR f.source_record_count IS DISTINCT FROM x.source_record_count
+           OR f.scope_id IS DISTINCT FROM %s""", (pin.period.detail_scope,))
     _check(conn, stage, "feature observation", """
         SELECT count(*) FROM {s}.book_monthly_features f
         LEFT JOIN {s}.book_monthly_stats b

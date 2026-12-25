@@ -10,9 +10,9 @@ with selected as (
   select {{ gold_book_record_key('title_raw', 'creator_raw', 'materialtype_raw', 'checkouttype_raw') }} as book_record_key,
          '{{ var("gold_identity_version") }}'::text as identity_version,
          title_raw, creator_raw,
-         case when materialtype_raw = 'Ebook' then 'EBOOK' else materialtype_raw end as materialtype_cohort,
+         {{ gold_material_code('materialtype_raw') }} as materialtype_cohort,
          checkouttype_raw, format_key,
-         '{{ var("gold_cohort_sha256", "0000000000000000000000000000000000000000000000000000000000000000") }}'::text as cohort_sha256,
+         {% if var("gold_cohort_sha256", none) %}'{{ var("gold_cohort_sha256") }}'{% else %}null{% endif %}::text as cohort_sha256,
          btrim(title_raw) as title_display
   from selected
 )

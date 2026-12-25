@@ -10,7 +10,7 @@ import json
 from psycopg import Connection, sql
 
 from .gate import Pin, metadata
-from .paths import DBT_PROJECT, MIGRATION, MODELS, ROOT
+from .paths import DBT_PROJECT, FORMAT_MIGRATION, MIGRATION, MODELS, ROOT
 
 
 def _json(value):
@@ -27,7 +27,9 @@ def canonical(value) -> bytes:
 
 
 def code_sha256() -> str:
-    files = [MIGRATION, DBT_PROJECT / "dbt_project.yml"]
+    files = [ROOT / "src/modules/periods.py", ROOT / "src/modules/book_formats.py",
+             ROOT / "sql/migrations/001_full_detail.sql",
+             MIGRATION, FORMAT_MIGRATION, DBT_PROJECT / "dbt_project.yml"]
     files += list((DBT_PROJECT / "models/gold").glob("*.sql"))
     files += list((DBT_PROJECT / "models/gold").glob("*.yml"))
     files += list((DBT_PROJECT / "tests/gold").glob("*.sql"))
@@ -50,7 +52,19 @@ def output_sha256(conn: Connection, stage: str,
             query = sql.SQL("SELECT * FROM {}.{}").format(
                 sql.Identifier(stage), sql.Identifier(name))
             params = ()
-            if version is not None and name == "dim_book_record":
+            if version is not None and name == "dim_month":
+                query += sql.SQL(" WHERE month_start IN (SELECT month_start "
+                                 "FROM ops.publication_snapshots WHERE data_version = %s)")
+                params = (version,)
+            elif version is not None and name == "dim_format":
+                # v1 hashed both original rows, even in single-format months.
+                contract = conn.execute("SELECT gold_contract_version FROM ops.data_publications "
+                                        "WHERE data_version = %s", (version,)).fetchone()
+                if contract and contract[0] == "v1_2026_11_04":
+                    query = sql.SQL("SELECT format_key,format_label FROM {}.dim_format "
+                                    "WHERE format_key IN ('EBOOK','PRINT_BOOK')").format(
+                                        sql.Identifier(stage))
+            elif version is not None and name == "dim_book_record":
                 query += sql.SQL(" WHERE book_record_key IN (SELECT book_record_key "
                                  "FROM gold.book_monthly_features WHERE data_version = %s)")
                 params = (version,)
