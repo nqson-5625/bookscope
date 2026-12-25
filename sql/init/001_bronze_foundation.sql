@@ -26,7 +26,7 @@ CREATE TABLE IF NOT EXISTS ops.data_snapshots (
     snapshot_id text PRIMARY KEY CHECK (length(trim(snapshot_id)) > 0),
     run_id text REFERENCES ops.pipeline_runs (run_id),
     stream text NOT NULL CHECK (stream IN ('monthly_overview', 'book_details')),
-    scope_id text NOT NULL CHECK (scope_id IN ('ALL_ELIGIBLE_AGG', 'SELECTED_DETAIL')),
+    scope_id text NOT NULL CHECK (scope_id IN ('ALL_ELIGIBLE_AGG', 'SELECTED_DETAIL', 'ALL_ELIGIBLE_DETAIL')),
     period date NOT NULL CHECK (extract(day FROM period) = 1),
     status text NOT NULL DEFAULT 'COMPLETE' CHECK (status = 'COMPLETE'),
     source_url text NOT NULL CHECK (length(trim(source_url)) > 0),
@@ -46,7 +46,7 @@ CREATE TABLE IF NOT EXISTS ops.data_snapshots (
     CHECK (
         (stream = 'monthly_overview' AND scope_id = 'ALL_ELIGIBLE_AGG'
             AND source_row_count IS NOT NULL)
-        OR (stream = 'book_details' AND scope_id = 'SELECTED_DETAIL'
+        OR (stream = 'book_details' AND scope_id IN ('SELECTED_DETAIL', 'ALL_ELIGIBLE_DETAIL')
             AND source_row_count IS NULL)
     )
 );
